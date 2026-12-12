@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
@@ -54,7 +55,11 @@ export default async function AdminSessionsPage({ searchParams }: Props) {
               <TableCell><b>{formatTime(s.startsAt)}</b> <span className="text-muted-foreground">{formatDate(s.startsAt, lang)}</span></TableCell>
               <TableCell className="text-xs">{s.format}{s.subtitles ? " • SUB" : ""}</TableCell>
               <TableCell>{s.finalPrice} TJS</TableCell>
-              <TableCell className="text-xs">{s.takenSeats.length} / {s.hall ? s.hall.rows * s.hall.seatsPerRow : 0}</TableCell>
+              <TableCell className="text-xs">
+                <Link href={`/admin/sessions/${s.id}`} className="rounded-md border px-2 py-1 hover:border-primary hover:text-primary">
+                  {s.takenSeats.length} / {s.hall ? s.hall.rows * s.hall.seatsPerRow : 0} • {t.seatControl}
+                </Link>
+              </TableCell>
               <TableCell><RowActions id={s.id} editHref={`/admin/sessions?edit=${s.id}&page=${page}`} onDelete={deleteSession} /></TableCell>
             </TableRow>
           ))}

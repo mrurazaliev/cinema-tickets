@@ -348,6 +348,31 @@ export const routes = {
     return withSession(await q(`SELECT ${BOOKING} FROM bookings ORDER BY id DESC`), { users: true });
   },
 
+  // admin: take seats out of their bookings (a booking left with no seats is deleted)
+  'POST /sessions/:id/free-seats': async ({ req, params, body }) => {
+    await needAdmin(req);
+    if (!Array.isArray(body.seats) || body.seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
+    const seats = body.seats.map(String);
+    return transaction(async (db) => {
+      const [session] = await q(`SELECT ${SESSION} FROM sessions WHERE id = $1 FOR UPDATE`, [toId(params.id)], db);
+      if (!session) throw new HttpError(404, 'Session not found');
+      const [full] = await withDetails([session], db);
+      const bookings = await q(
+        `SELECT ${BOOKING} FROM bookings WHERE session_id = $1 AND status <> 'cancelled' AND seats && $2::text[]`,
+        [session.id, seats], db,
+      );
+      for (const b of bookings) {
+        const left = b.seats.filter((s) => !seats.includes(s));
+        if (left.length === 0) await q('DELETE FROM bookings WHERE id = $1', [b.id], db);
+        else {
+          const total = left.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(seat.split('-')[0])), 0);
+          await q('UPDATE bookings SET seats = $2, total = $3 WHERE id = $1', [b.id, left, total], db);
+        }
+      }
+      return { ok: true, changed: bookings.length };
+    });
+  },
+
   // user: cancel (kept as "cancelled"), admin: delete for good
   'DELETE /bookings/:id': async ({ req, params }) => {
     const user = await needUser(req);

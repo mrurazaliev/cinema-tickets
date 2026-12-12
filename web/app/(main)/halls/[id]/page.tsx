@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { HallBadge } from "@/features/halls";
 import { Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
 import { ChevronLeft, ScreenIcon, SeatIcon, StarIcon } from "@/shared/ui/icons";
-import type { Hall, Session } from "@/shared/api/types";
+import type { Hall, Session, Genre } from "@/shared/api/types";
 
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
@@ -23,7 +23,7 @@ export default async function HallPage({ params, searchParams }: Props) {
   const t = dict[lang];
   const isAdmin = (await getUser())?.role === "admin";
 
-  const hall = await apiOrNull<Hall>(`/halls/${id}`);
+  const [hall, genres] = await Promise.all([apiOrNull<Hall>(`/halls/${id}`), api<Genre[]>("/genres")]);
   if (!hall) notFound();
   const sessions = (await api<Session[]>(`/sessions?hallId=${id}&upcoming=1`)).filter((s) => s.bookable || hall.status === "wip");
 
@@ -53,7 +53,7 @@ export default async function HallPage({ params, searchParams }: Props) {
       <section className="grid gap-8 rounded-2xl border bg-card p-6 lg:grid-cols-[1fr_380px] lg:p-8">
         <div className="space-y-4">
           <span className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-            {hall.status === "luxury" ? "Premium hall" : "Standard hall"} • Screen {hall.id}
+            {hall.status === "luxury" ? t.premiumHall : t.standardHall} • {t.screen} {hall.id}
           </span>
           <h1 className="flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">
             {t.hall} {hall.id}: {hallName(hall, lang)}
@@ -76,6 +76,33 @@ export default async function HallPage({ params, searchParams }: Props) {
           <p className="max-w-2xl text-muted-foreground">
             {hall.status === "wip" ? t.maintenance : hall.status === "luxury" ? t.luxuryTier : t.standardPricing}
           </p>
+
+          {/* quick facts, so the left side isn't empty next to the seat map */}
+          <div className="grid gap-3 pt-2 sm:grid-cols-2">
+            <div className="rounded-xl border bg-background/40 p-4">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.nextShowtime}</p>
+              {next ? (
+                <Link href={`/movies/${next.movieId}`} className="mt-1 block font-semibold hover:text-primary">
+                  {next.movie && movieTitle(next.movie, lang)}
+                  <span className="block text-sm font-normal text-muted-foreground">{dayKey(next.startsAt) === today ? t.today : fmt(dayKey(next.startsAt), { weekday: "short", day: "numeric", month: "short" })}, {formatTime(next.startsAt)}</span>
+                </Link>
+              ) : (
+                <p className="mt-1 text-sm text-muted-foreground">{t.noSessions}</p>
+              )}
+            </div>
+            <div className="rounded-xl border bg-background/40 p-4">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.freeSeatsNext}</p>
+              <p className="mt-1 text-2xl font-bold">{next ? hall.rows * hall.seatsPerRow - next.takenSeats.length : "—"} <span className="text-sm font-normal text-muted-foreground">/ {hall.rows * hall.seatsPerRow}</span></p>
+            </div>
+            <div className="rounded-xl border bg-background/40 p-4">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.showsToday}</p>
+              <p className="mt-1 text-2xl font-bold">{todayCount}</p>
+            </div>
+            <div className="rounded-xl border bg-background/40 p-4">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.regularTicket} / {t.vipTicket}</p>
+              <p className="mt-1 text-2xl font-bold">{next ? (hall.status === "luxury" ? `${next.vipPrice}` : `${next.price} / ${next.vipPrice}`) : "—"} <span className="text-sm font-normal text-muted-foreground">TJS</span></p>
+            </div>
+          </div>
         </div>
 
         {/* live seat preview of the next showtime */}
@@ -146,7 +173,7 @@ export default async function HallPage({ params, searchParams }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold uppercase">{title}</p>
                 <p className="text-xs text-muted-foreground">
-                  {movie.genre} • {formatDuration(movie.duration)} • {movie.ageLimit}
+                  {genres.filter((g) => movie.genreIds?.includes(g.id)).map((g) => genreLabel(g, lang)).join(" • ")} • {formatDuration(movie.duration)} • {movie.ageLimit}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {items.map((s) => (
