@@ -155,11 +155,11 @@ export const routes = {
 
   'POST /auth/login': async ({ body }) => {
     required(body, ['email', 'password']);
+    const user = (await loadDb()).users.find((u) => u.email === String(body.email).toLowerCase().trim());
+    if (!user || !(await checkPassword(String(body.password), user.password))) {
+      throw new HttpError(401, 'Wrong email or password');
+    }
     return updateDb((db) => {
-      const user = db.users.find((u) => u.email === String(body.email).toLowerCase().trim());
-      if (!user || !checkPassword(String(body.password), user.password)) {
-        throw new HttpError(401, 'Wrong email or password');
-      }
       const token = newToken();
       db.tokens.push({ token, userId: user.id });
       return { token, user: publicUser(user) };

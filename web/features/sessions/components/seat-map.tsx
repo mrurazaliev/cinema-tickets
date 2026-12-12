@@ -10,6 +10,9 @@ import { queryKeys } from "@/shared/api/queryKeys";
 import { bookTicket } from "../actions";
 import { seatLabel } from "@/shared/lib/format";
 import type { Session } from "@/shared/api/types";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
+import { cn } from "@/shared/lib/utils";
 import type { Dict } from "@/shared/lib/i18n/dict";
 
 export function SeatMap({ initial, t, loggedIn }: { initial: Session; t: Dict; loggedIn: boolean }) {
@@ -40,15 +43,16 @@ export function SeatMap({ initial, t, loggedIn }: { initial: Session; t: Dict; l
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
-      <div className="overflow-x-auto rounded-lg bg-neutral-900 p-6">
-        <div className="mx-auto mb-8 h-2 w-2/3 rounded-full bg-amber-300 shadow-[0_6px_20px_rgba(252,211,77,0.6)]" />
-        <p className="-mt-6 mb-6 text-center text-xs uppercase tracking-widest text-neutral-400">{t.screen}</p>
+    <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+      <Card className="overflow-x-auto bg-[radial-gradient(ellipse_at_top,oklch(0.8_0.16_75/10%),transparent_60%)] p-6 md:p-10">
+        {/* curved glowing screen */}
+        <div className="mx-auto mb-2 h-10 w-3/4 rounded-[50%] border-t-4 border-primary shadow-[0_-12px_30px_-8px_var(--primary)]" />
+        <p className="mb-8 text-center text-xs uppercase tracking-[0.4em] text-muted-foreground">{t.screen}</p>
 
         <div className="mx-auto w-fit space-y-2">
           {Array.from({ length: hall.rows }, (_, r) => (
             <div key={r} className="flex items-center gap-1.5">
-              <span className="w-6 text-right text-xs text-neutral-500">{r + 1}</span>
+              <span className="w-6 text-right text-xs text-muted-foreground">{r + 1}</span>
               {Array.from({ length: hall.seatsPerRow }, (_, s) => {
                 const seat = `${r + 1}-${s + 1}`;
                 const isTaken = session.takenSeats.includes(seat);
@@ -60,60 +64,57 @@ export function SeatMap({ initial, t, loggedIn }: { initial: Session; t: Dict; l
                     title={seatLabel(seat, t.row, t.seat)}
                     disabled={isTaken || !session.bookable}
                     onClick={() => toggle(session.id, seat)}
-                    className={`h-7 w-7 rounded-t-lg text-[10px] font-semibold ${
-                      isTaken
-                        ? "cursor-not-allowed bg-neutral-600 text-neutral-500"
-                        : isSelected
-                          ? "bg-amber-400 text-black"
-                          : "bg-emerald-500 text-white hover:bg-emerald-400"
-                    }`}
+                    className={cn(
+                      "size-7 rounded-t-lg rounded-b-sm text-[10px] font-semibold transition",
+                      isTaken && "cursor-not-allowed bg-zinc-800 text-zinc-600",
+                      isSelected && "scale-110 bg-primary text-primary-foreground shadow-[0_0_14px_var(--primary)]",
+                      !isTaken && !isSelected && "bg-zinc-600/60 text-zinc-300 hover:bg-primary/60 hover:text-primary-foreground",
+                    )}
                   >
                     {s + 1}
                   </button>
                 );
               })}
+              <span className="w-6 text-xs text-muted-foreground">{r + 1}</span>
             </div>
           ))}
         </div>
 
-        <div className="mt-6 flex justify-center gap-4 text-xs text-neutral-300">
-          <span className="flex items-center gap-1"><i className="h-3 w-3 rounded bg-emerald-500" /> {t.free}</span>
-          <span className="flex items-center gap-1"><i className="h-3 w-3 rounded bg-amber-400" /> {t.selected}</span>
-          <span className="flex items-center gap-1"><i className="h-3 w-3 rounded bg-neutral-600" /> {t.taken}</span>
+        <div className="mt-8 flex justify-center gap-5 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-zinc-600/60" /> {t.free}</span>
+          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-primary" /> {t.selected}</span>
+          <span className="flex items-center gap-1.5"><i className="size-3 rounded bg-zinc-800" /> {t.taken}</span>
         </div>
-      </div>
+      </Card>
 
-      <div className="h-fit space-y-3 rounded-lg bg-white p-4 shadow-sm">
-        {selected.length === 0 && <p className="text-sm text-gray-500">{t.chooseSeats}</p>}
-        <ul className="space-y-1 text-sm">
+      <Card className="h-fit space-y-4 p-5 lg:sticky lg:top-24">
+        <h3 className="font-display text-lg uppercase tracking-wide">🎟 {t.selected}</h3>
+        {selected.length === 0 && <p className="text-sm text-muted-foreground">{t.chooseSeats}</p>}
+        <ul className="space-y-2 text-sm">
           {selected.map((seat) => (
-            <li key={seat} className="flex justify-between">
+            <li key={seat} className="flex justify-between rounded-md bg-accent/50 px-3 py-2">
               <span>{seatLabel(seat, t.row, t.seat)}</span>
-              <span>{session.finalPrice} {t.somoni}</span>
+              <span className="font-semibold">{session.finalPrice} {t.somoni}</span>
             </li>
           ))}
         </ul>
-        <p className="flex justify-between border-t pt-2 font-bold">
-          <span>{t.total}</span>
-          <span>{total} {t.somoni}</span>
+        <p className="flex items-baseline justify-between border-t border-dashed pt-4">
+          <span className="text-muted-foreground">{t.total}</span>
+          <span className="font-display text-3xl font-bold text-primary">{total} {t.somoni}</span>
         </p>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
 
         {loggedIn ? (
-          <button
-            onClick={book}
-            disabled={pending || selected.length === 0}
-            className="w-full rounded bg-amber-400 py-2 font-semibold disabled:opacity-50"
-          >
+          <Button size="lg" className="w-full" onClick={book} disabled={pending || selected.length === 0}>
             {pending ? t.booking : t.book}
-          </button>
+          </Button>
         ) : (
-          <Link href={`/login?next=/sessions/${session.id}`} className="block rounded bg-neutral-900 py-2 text-center text-white">
+          <Link href={`/login?next=/sessions/${session.id}`} className={buttonVariants({ size: "lg", variant: "secondary", className: "w-full" })}>
             {t.loginToBook}
           </Link>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

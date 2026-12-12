@@ -1,4 +1,7 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scryptAsync = promisify(scrypt);
 
 export function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
@@ -6,9 +9,10 @@ export function hashPassword(password) {
   return `${salt}:${hash}`;
 }
 
-export function checkPassword(password, saved) {
+// async, so checking a password doesn't freeze the server for other requests
+export async function checkPassword(password, saved) {
   const [salt, hash] = saved.split(':');
-  const test = scryptSync(password, salt, 64);
+  const test = await scryptAsync(password, salt, 64);
   return timingSafeEqual(test, Buffer.from(hash, 'hex'));
 }
 

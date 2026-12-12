@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { api } from "@/shared/api/server";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { getT } from "@/shared/lib/i18n/server";
 import { saveMovie, deleteMovie } from "@/features/admin/actions";
 import { ErrorBox, Field, FormBox, RowActions, SaveButton, input } from "@/features/admin/components/admin-ui";
@@ -17,34 +18,34 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
     <>
       <ErrorBox error={error} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <table className="h-fit w-full overflow-hidden rounded-lg bg-white text-sm shadow-sm">
-          <thead className="bg-gray-50 text-left">
-            <tr>
-              <th className="p-3">#</th>
-              <th>{t.title}</th>
-              <th>{t.genre}</th>
-              <th>{t.year}</th>
-              <th>{t.rating}</th>
-              <th className="p-3 text-right">{t.actions}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead >#</TableHead>
+              <TableHead>{t.title}</TableHead>
+              <TableHead>{t.genre}</TableHead>
+              <TableHead>{t.year}</TableHead>
+              <TableHead>{t.rating}</TableHead>
+              <TableHead className="text-right">{t.actions}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {movies.map((m) => (
-              <tr key={m.id} className={m.id === current?.id ? "bg-amber-50" : ""}>
-                <td className="p-3">{m.id}</td>
-                <td>
-                  <Link href={`/movies/${m.id}`} className="hover:underline">{m.title}</Link>
-                </td>
-                <td>{m.genre}</td>
-                <td>{m.year}</td>
-                <td>{m.rating}</td>
-                <td className="p-3">
+              <TableRow key={m.id} className={m.id === current?.id ? "bg-primary/10" : ""}>
+                <TableCell >{m.id}</TableCell>
+                <TableCell>
+                  <Link href={`/movies/${m.id}`} className="font-medium hover:text-primary">{m.title}</Link>
+                </TableCell>
+                <TableCell>{m.genre}</TableCell>
+                <TableCell>{m.year}</TableCell>
+                <TableCell>{m.rating}</TableCell>
+                <TableCell >
                   <RowActions t={t} id={m.id} editHref={`/admin/movies?edit=${m.id}`} onDelete={deleteMovie} />
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
 
         <FormBox t={t} editing={!!current} listHref="/admin/movies">
           {/* key resets the form when switching between items */}

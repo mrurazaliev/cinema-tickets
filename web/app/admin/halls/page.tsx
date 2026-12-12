@@ -1,4 +1,5 @@
 import { api } from "@/shared/api/server";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { getT } from "@/shared/lib/i18n/server";
 import { saveHall, deleteHall } from "@/features/admin/actions";
 import { ErrorBox, Field, FormBox, RowActions, SaveButton, input } from "@/features/admin/components/admin-ui";
@@ -17,32 +18,32 @@ export default async function AdminHallsPage({ searchParams }: Props) {
     <>
       <ErrorBox error={error} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <table className="h-fit w-full overflow-hidden rounded-lg bg-white text-sm shadow-sm">
-          <thead className="bg-gray-50 text-left">
-            <tr>
-              <th className="p-3">#</th>
-              <th>{t.hall}</th>
-              <th>{t.rows}</th>
-              <th>{t.seatsPerRow}</th>
-              <th>{t.status}</th>
-              <th className="p-3 text-right">{t.actions}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead >#</TableHead>
+              <TableHead>{t.hall}</TableHead>
+              <TableHead>{t.rows}</TableHead>
+              <TableHead>{t.seatsPerRow}</TableHead>
+              <TableHead>{t.status}</TableHead>
+              <TableHead className="text-right">{t.actions}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {halls.map((h) => (
-              <tr key={h.id} className={h.id === current?.id ? "bg-amber-50" : ""}>
-                <td className="p-3">{h.id}</td>
-                <td>{h.name}</td>
-                <td>{h.rows}</td>
-                <td>{h.seatsPerRow}</td>
-                <td><HallBadge status={h.status} t={t} /></td>
-                <td className="p-3">
+              <TableRow key={h.id} className={h.id === current?.id ? "bg-primary/10" : ""}>
+                <TableCell >{h.id}</TableCell>
+                <TableCell>{h.name}</TableCell>
+                <TableCell>{h.rows}</TableCell>
+                <TableCell>{h.seatsPerRow}</TableCell>
+                <TableCell><HallBadge status={h.status} t={t} /></TableCell>
+                <TableCell >
                   <RowActions t={t} id={h.id} editHref={`/admin/halls?edit=${h.id}`} onDelete={deleteHall} />
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
 
         <FormBox t={t} editing={!!current} listHref="/admin/halls">
           <form key={current?.id ?? "new"} action={saveHall} className="space-y-2">
