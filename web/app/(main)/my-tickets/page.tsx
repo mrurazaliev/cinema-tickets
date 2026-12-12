@@ -26,11 +26,11 @@ function groupSeats(seats: string[]) {
 
 const bookingCode = (b: Booking) => `KN-${String(b.id).padStart(4, "0")}-${String(b.seats.length).padStart(2, "0")}`;
 
-type Props = { searchParams: Promise<{ booked?: string; tab?: string; q?: string }> };
+type Props = { searchParams: Promise<{ booked?: string; reserved?: string; tab?: string; q?: string }> };
 
 export default async function MyTicketsPage({ searchParams }: Props) {
   await requireUser();
-  const { booked, tab: tabParam, q } = await searchParams;
+  const { booked, reserved, tab: tabParam, q } = await searchParams;
   const tab: Tab = tabParam === "past" || tabParam === "cancelled" ? tabParam : "upcoming";
   const lang = await getLang();
   const t = dict[lang];
@@ -62,6 +62,7 @@ export default async function MyTicketsPage({ searchParams }: Props) {
         </span>
       </h1>
 
+      {reserved && <p className="mb-6 rounded-xl border border-gold/40 bg-gold/10 p-4 text-gold">✓ {t.reservedMsg}</p>}
       {booked && <p className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-300">✓ {t.booked}</p>}
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -107,10 +108,12 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                       <span key={r.row} className="rounded-md border px-2 py-1">{t.rowWord} {r.row} • {t.seatsWord} {r.seats}</span>
                     ))}
                     {b.seats.length > 2 && <span className="rounded-md border px-2 py-1">{b.seats.length} {t.tickets_}</span>}
-                    {b.payment && (
+                    {b.payment ? (
                       <span className="rounded-md border px-2 py-1">
                         {t.paidBy}: {{ card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash }[b.payment]}
                       </span>
+                    ) : (
+                      <span className="rounded-md border border-gold/50 bg-gold/10 px-2 py-1 font-semibold text-gold">{t.notPaid}</span>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs text-muted-foreground">
@@ -118,6 +121,11 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                       {t.bookingId.toUpperCase()}: <b className="text-foreground">#{code}</b>
                     </span>
                     <span>{b.total} TJS</span>
+                    {tab === "upcoming" && !b.payment && (
+                      <Link href={`/checkout?booking=${b.id}`} className="rounded-md bg-primary px-3 py-1 font-semibold text-white hover:brightness-110">
+                        {t.payNow} {b.total} TJS
+                      </Link>
+                    )}
                     {tab === "upcoming" && (
                       <form action={cancelBooking}>
                         <input type="hidden" name="id" value={b.id} />
@@ -135,8 +143,14 @@ export default async function MyTicketsPage({ searchParams }: Props) {
               </div>
 
               <div className="flex w-full flex-col items-center justify-center gap-2 border-t border-dashed p-5 text-center sm:w-56 sm:border-t-0">
-                <div className="size-20 overflow-hidden rounded-md bg-white p-1 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: qrs[i] }} />
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t.scanAtEntrance}</p>
+                {b.payment ? (
+                  <>
+                    <div className="size-20 overflow-hidden rounded-md bg-white p-1 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: qrs[i] }} />
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t.scanAtEntrance}</p>
+                  </>
+                ) : (
+                  <p className="grid size-20 place-items-center rounded-md border border-dashed p-2 text-[10px] text-muted-foreground">{t.payToGetQr}</p>
+                )}
                 <p className="text-xs font-bold uppercase">
                   {t.hall} {s.hallId} • {rows.map((r) => `${t.rowWord} ${r.row} • ${t.seatsWord} ${r.seats}`).join(" / ")}
                 </p>

@@ -310,8 +310,9 @@ export const routes = {
     required(body, ['sessionId', 'seats']);
     if (!Array.isArray(body.seats) || body.seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
     const seats = [...new Set(body.seats.map(String))];
+    // '' = reserved, not paid yet (the user pays later from My tickets)
     const payment = body.payment ?? 'cash';
-    if (!PAYMENTS.includes(payment)) throw new HttpError(400, 'Unknown payment method');
+    if (payment !== '' && !PAYMENTS.includes(payment)) throw new HttpError(400, 'Unknown payment method');
 
     return transaction(async (db) => {
       // FOR UPDATE locks the session row, so two people can't book the same seat at the same moment
@@ -371,6 +372,20 @@ export const routes = {
       }
       return { ok: true, changed: bookings.length };
     });
+  },
+
+  // pay a reserved booking later
+  'POST /bookings/:id/pay': async ({ req, params, body }) => {
+    const user = await needUser(req);
+    if (!PAYMENTS.includes(body.payment)) throw new HttpError(400, 'Unknown payment method');
+    const booking = await findOne('bookings', params.id, 'Booking');
+    if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+    if (booking.status === 'cancelled') throw new HttpError(400, 'Booking is cancelled');
+    if (booking.payment) throw new HttpError(400, 'Already paid');
+    const [session] = await q(`SELECT ${SESSION} FROM sessions WHERE id = $1`, [booking.sessionId]);
+    if (new Date(session.startsAt) <= new Date()) throw new HttpError(400, 'Session already started');
+    const [paid] = await q(`UPDATE bookings SET payment = $2 WHERE id = $1 RETURNING ${BOOKING}`, [booking.id, body.payment]);
+    return paid;
   },
 
   // user: cancel (kept as "cancelled"), admin: delete for good

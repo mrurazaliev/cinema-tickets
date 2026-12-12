@@ -11,7 +11,7 @@ type Method = (typeof METHODS)[number];
 
 const input = "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary/60";
 
-export function PaymentForm({ sessionId, seats, total, t }: { sessionId: number; seats: string[]; total: number; t: Dict }) {
+export function PaymentForm({ sessionId, seats, total, t, bookingId }: { sessionId: number; seats: string[]; total: number; t: Dict; bookingId?: number }) {
   const [method, setMethod] = useState<Method>("card");
   const [state, action, pending] = useActionState<PayState, FormData>(payAndBook, { error: null });
   const label: Record<Method, string> = { card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash };
@@ -23,6 +23,7 @@ export function PaymentForm({ sessionId, seats, total, t }: { sessionId: number;
       <input type="hidden" name="sessionId" value={sessionId} />
       <input type="hidden" name="seats" value={seats.join(",")} />
       <input type="hidden" name="payment" value={method} />
+      {bookingId && <input type="hidden" name="bookingId" value={bookingId} />}
 
       <div>
         <p className="mb-3 font-semibold">{t.paymentMethod}</p>
@@ -71,9 +72,14 @@ export function PaymentForm({ sessionId, seats, total, t }: { sessionId: number;
 
       {error && <p className="rounded-md bg-primary/10 p-2 text-sm text-primary">{error}</p>}
 
-      <Button size="lg" className="w-full" disabled={pending}>
+      <Button size="lg" className="w-full" name="intent" value="pay" disabled={pending}>
         {pending ? t.booking : method === "cash" ? t.bookNow : `${t.payNow} ${total} TJS`}
       </Button>
+      {!bookingId && (
+        <Button size="lg" variant="outline" className="w-full" name="intent" value="reserve" formNoValidate disabled={pending}>
+          {t.reserveLater}
+        </Button>
+      )}
       <p className="text-center text-xs text-muted-foreground">{t.demoNote}</p>
     </form>
   );
