@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, movieDescription, movieTitle, TIME_ZONE } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, movieDescription, movieTitle, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
 import { Poster, TrailerButton } from "@/features/movies";
 import { ShareButton } from "@/shared/ui/share-button";
 
@@ -11,7 +11,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { ArrowRight, CheckIcon, StarIcon } from "@/shared/ui/icons";
 import type { Movie, Session } from "@/shared/api/types";
 
-const locales = { ru: "ru-RU", tj: "ru-RU", en: "en-GB" };
+const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
 export default async function MoviePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -112,9 +112,9 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
                     <div className="w-52">
                       <p className="text-sm">
                         <span className="mr-2 rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase">{list[0].format}</span>
-                        ({hall.name})
+                        ({hallName(hall, lang)})
                       </p>
-                      <p className="mt-1 text-xs text-muted-foreground">{hall.features}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{hallFeatures(hall, lang)}</p>
                     </div>
                     <div className="flex flex-1 flex-wrap gap-2">
                       {list.map((s) => (

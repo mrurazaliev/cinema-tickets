@@ -1,3 +1,5 @@
+import { getLang } from "@/shared/lib/i18n/server";
+import { hallName, hallFeatures } from "@/shared/lib/format";
 import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
@@ -14,6 +16,7 @@ type Props = { searchParams: Promise<{ q?: string; status?: string }> };
 export default async function HallsPage({ searchParams }: Props) {
   const { q, status } = await searchParams;
   const t = await getT();
+  const lang = await getLang();
   const [all, user] = await Promise.all([api<Hall[]>("/halls"), getUser()]);
   const isAdmin = user?.role === "admin";
 
@@ -63,7 +66,7 @@ export default async function HallsPage({ searchParams }: Props) {
         {halls.map((h) => (
           <div key={h.id} className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
             <h2 className="text-lg font-bold">
-              {t.hall} {String(h.id).padStart(2, "0")} — {h.name}
+              {t.hall} {String(h.id).padStart(2, "0")} — {hallName(h, lang)}
             </h2>
             <HallBadge status={h.status} t={t} full />
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -74,7 +77,7 @@ export default async function HallsPage({ searchParams }: Props) {
               label={h.name.includes("IMAX") ? "IMAX SCREEN" : h.status === "luxury" ? "VIP SCREEN" : t.screen.toUpperCase()}
               note={h.status === "wip" ? t.underMaintenance : undefined}
             />
-            <p className="text-sm text-muted-foreground">{h.features}</p>
+            <p className="text-sm text-muted-foreground">{hallFeatures(h, lang)}</p>
             <p className="text-sm text-muted-foreground">{h.status === "luxury" ? t.luxuryTier : h.status === "wip" ? t.bookingClosed : t.standardPricing}</p>
             <div className="mt-auto grid grid-cols-2 gap-2">
               <Link href={`/halls/${h.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>

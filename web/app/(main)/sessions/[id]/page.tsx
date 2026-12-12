@@ -4,7 +4,7 @@ import { apiOrNull } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDate, formatDuration, formatTime, movieTitle } from "@/shared/lib/format";
+import { dayKey, formatDate, formatDuration, formatTime, movieTitle, hallName, hallFeatures } from "@/shared/lib/format";
 import { SeatMap } from "@/features/sessions";
 import { Card } from "@/shared/ui/card";
 import type { Session } from "@/shared/api/types";
@@ -33,7 +33,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <span className="font-semibold text-foreground">{t.bookSeats}</span>
         </nav>
         <p className="text-muted-foreground">
-          {hall.name} • {isToday ? t.today : formatDate(session.startsAt, lang)}, {formatTime(session.startsAt)} • {formatDuration(movie.duration)}
+          {hallName(hall, lang)} • {isToday ? t.today : formatDate(session.startsAt, lang)}, {formatTime(session.startsAt)} • {formatDuration(movie.duration)}
         </p>
       </div>
 
