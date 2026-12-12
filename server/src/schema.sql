@@ -27,8 +27,12 @@ CREATE TABLE IF NOT EXISTS movies (
   description_ru text NOT NULL DEFAULT '',
   director       text NOT NULL DEFAULT '',
   cast_list      text NOT NULL DEFAULT '',
-  tmdb_id        integer
+  tmdb_id        integer,
+  trailer        text NOT NULL DEFAULT ''
 );
+
+-- databases made before trailers existed
+ALTER TABLE movies ADD COLUMN IF NOT EXISTS trailer text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS halls (
   id            serial PRIMARY KEY,

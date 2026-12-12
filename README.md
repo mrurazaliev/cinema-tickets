@@ -52,7 +52,9 @@ Tip: `npm run dev` compiles each page the first time you open it, so the first c
 
 ## Data
 
-Movies are real films with info and posters from [TMDB](https://www.themoviedb.org) (posters load from image.tmdb.org). `npm run seed` in `server/` resets the data: 9 movies, 6 halls, 5 days of showtimes and some sold seats.
+Movies are real films with info and posters from [TMDB](https://www.themoviedb.org) (posters load from image.tmdb.org). `npm run seed` in `server/` resets the data: 17 movies (each with its YouTube trailer), 6 halls, 5 days of showtimes and some sold seats.
+
+Trailers: the movie page has a "Watch trailer" button that opens the YouTube trailer in a popup. Admins paste a YouTube link in the movie form.
 
 Data is stored in PostgreSQL (`DATABASE_URL` in `server/.env`, plain SQL with the `pg` package). Deleting a movie or hall also deletes its showtimes and their bookings. Booking a seat locks the showtime row (`SELECT ... FOR UPDATE`), so two people can't buy the same seat at once.
 

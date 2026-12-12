@@ -45,10 +45,10 @@ async function seed() {
     }
     for (const m of data.movies) {
       await q(`INSERT INTO movies (id, title, title_ru, genre, year, duration, age_limit, rating, poster,
-                 description, description_ru, director, cast_list, tmdb_id)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                 description, description_ru, director, cast_list, tmdb_id, trailer)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
         [m.id, m.title, m.titleRu, m.genre, m.year, m.duration, m.ageLimit, m.rating, m.poster,
-          m.description, m.descriptionRu, m.director, m.cast, m.tmdbId], db);
+          m.description, m.descriptionRu, m.director, m.cast, m.tmdbId, m.trailer ?? ''], db);
     }
     for (const h of data.halls) {
       await q('INSERT INTO halls (id, name, rows, seats_per_row, status, features) VALUES ($1, $2, $3, $4, $5, $6)',
