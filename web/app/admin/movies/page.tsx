@@ -1,7 +1,7 @@
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict, type Dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatTime } from "@/shared/lib/format";
+import { dayKey, formatDate, formatTime } from "@/shared/lib/format";
 import { createMovieWithShowtime, deleteMovie, saveMovie } from "@/features/admin/actions";
 import { ErrorBox, Field, Modal, ModalFooter, PageHeader, Pagination, RowActions, StatusPill, input } from "@/features/admin/components/admin-ui";
 import { Poster } from "@/features/movies";
@@ -81,11 +81,10 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
       <Table>
         <TableHeader>
           <tr>
-            <TableHead className="w-10"><input type="checkbox" className="accent-primary" aria-label="Select all" /></TableHead>
             <TableHead>{t.movie}</TableHead>
             <TableHead>{t.halls_}</TableHead>
             <TableHead>{t.showtimes}</TableHead>
-            <TableHead>{t.capacity}</TableHead>
+            <TableHead>{t.soldUpcoming}</TableHead>
             <TableHead>{t.basePrice}</TableHead>
             <TableHead>{t.status}</TableHead>
             <TableHead className="text-right">{t.actions}</TableHead>
@@ -95,12 +94,14 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
           {rows.map((m) => {
             const own = sessions.filter((s) => s.movieId === m.id);
             const hallIds = [...new Set(own.map((s) => s.hallId))];
-            const times = own.filter((s) => dayKey(s.startsAt) === (own[0] ? dayKey(own[0].startsAt) : today)).slice(0, 3).map((s) => formatTime(s.startsAt));
+            // next day with shows: each time once, with its hall ("10:30 · H6")
+            const firstDay = own[0] ? dayKey(own[0].startsAt) : today;
+            const times = [...new Set(own.filter((s) => dayKey(s.startsAt) === firstDay).map((s) => `${formatTime(s.startsAt)} · ${t.hallShort}${s.hallId}`))].slice(0, 4);
             const seats = own.reduce((sum, s) => sum + (s.hall ? s.hall.rows * s.hall.seatsPerRow : 0), 0);
             const taken = own.reduce((sum, s) => sum + s.takenSeats.length, 0);
+            const sold = seats ? Math.round((taken / seats) * 100) : 0;
             return (
               <TableRow key={m.id}>
-                <TableCell><input type="checkbox" className="accent-primary" aria-label={m.title} /></TableCell>
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <div className="w-10 shrink-0"><Poster movie={m} className="rounded" /></div>
@@ -118,13 +119,24 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    {hallIds.slice(0, 2).map((id) => (
-                      <span key={id} className="rounded-full border px-2 py-0.5 text-xs">{t.hall} {id} - {halls.find((h) => h.id === id)?.name}</span>
+                    {hallIds.map((id) => (
+                      <span key={id} title={halls.find((h) => h.id === id)?.name} className="rounded-full border px-2 py-0.5 text-xs">{t.hallShort}{id}</span>
                     ))}
                   </div>
                 </TableCell>
-                <TableCell className="text-xs">{times.join(", ") || "—"}</TableCell>
-                <TableCell className="text-xs">{taken} / {seats} {t.seats_}</TableCell>
+                <TableCell className="text-xs">
+                  {times.length ? (
+                    <>
+                      <p className="mb-1 text-muted-foreground">{firstDay === today ? t.today : formatDate(own[0].startsAt, lang)}</p>
+                      <div className="flex max-w-56 flex-wrap gap-1">{times.map((x) => <span key={x} className="rounded border px-1.5 py-0.5">{x}</span>)}</div>
+                    </>
+                  ) : "—"}
+                </TableCell>
+                <TableCell className="text-xs">
+                  <p>{own.length} {t.showsWord}</p>
+                  <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-accent"><div className="h-full bg-primary" style={{ width: `${sold}%` }} /></div>
+                  <p className="mt-0.5 text-muted-foreground">{sold}% {t.soldWord}</p>
+                </TableCell>
                 <TableCell>{own[0]?.price ?? "—"} TJS</TableCell>
                 <TableCell><StatusPill ok={own.length > 0}>{own.length ? t.active : t.noShows}</StatusPill></TableCell>
                 <TableCell><RowActions id={m.id} editHref={`/admin/movies?edit=${m.id}`} onDelete={deleteMovie} /></TableCell>

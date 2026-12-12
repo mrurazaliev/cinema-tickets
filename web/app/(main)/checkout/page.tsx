@@ -1,25 +1,28 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { apiOrNull } from "@/shared/api/server";
+import { api, apiOrNull } from "@/shared/api/server";
 import { requireUser } from "@/features/auth";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { formatDate, formatTime, hallName, isVipSeat, movieTitle, rowLetter } from "@/shared/lib/format";
 import { PaymentForm } from "@/features/sessions";
 import { Poster } from "@/features/movies";
-import type { Session } from "@/shared/api/types";
+import type { Booking, Session } from "@/shared/api/types";
 
 // Step 2 of booking: order summary + payment method
-export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ session?: string; seats?: string }> }) {
+export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ session?: string; seats?: string; booking?: string }> }) {
   const params = await searchParams;
   const user = await requireUser();
   if (user.role === "admin") redirect("/admin");
   const lang = await getLang();
   const t = dict[lang];
 
-  const session = await apiOrNull<Session>(`/sessions/${params.session}`);
+  // paying a reservation from My tickets (?booking=id), or new seats from the seat map (?session=&seats=)
+  const reservation = params.booking ? (await api<Booking[]>("/bookings/my")).find((b) => b.id === Number(params.booking)) : undefined;
+  if (params.booking && (!reservation || reservation.payment || reservation.status === "cancelled")) redirect("/my-tickets");
+  const session = reservation ? reservation.session : await apiOrNull<Session>(`/sessions/${params.session}`);
   if (!session?.movie || !session.hall) notFound();
-  const seats = (params.seats ?? "").split(",").filter((s) => /^\d+-\d+$/.test(s));
+  const seats = reservation ? reservation.seats : (params.seats ?? "").split(",").filter((s) => /^\d+-\d+$/.test(s));
   if (seats.length === 0) redirect(`/sessions/${session.id}`);
 
   const { movie, hall } = session;
@@ -32,7 +35,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       <section className="rounded-2xl border bg-card p-6">
         <Link href={`/sessions/${session.id}`} className="text-sm text-muted-foreground hover:text-foreground">← {t.selectedSeats}</Link>
         <h1 className="mb-6 mt-2 text-2xl font-bold">{t.payment}</h1>
-        <PaymentForm sessionId={session.id} seats={seats} total={total} t={t} />
+        <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} />
       </section>
 
       <aside className="h-fit space-y-4 rounded-2xl border bg-card p-6">

@@ -1,3 +1,4 @@
+import { Dropdown } from "@/shared/ui/dropdown";
 import Link from "next/link";
 import { getUser } from "@/features/auth/session";
 import { getLang } from "@/shared/lib/i18n/server";
@@ -60,11 +61,11 @@ export async function Header() {
         </Link>
 
         {user ? (
-          <details className="group relative">
-            <summary className="relative grid size-9 cursor-pointer list-none place-items-center rounded-full bg-gradient-to-br from-zinc-600 to-zinc-800 text-sm font-bold ring-2 ring-border">
-              {user.name.slice(0, 1).toUpperCase()}
-                          </summary>
-            <div className="absolute right-0 mt-2 w-48 rounded-xl border bg-popover p-1.5 text-sm shadow-2xl">
+          <Dropdown
+            triggerClassName="relative grid size-9 cursor-pointer place-items-center rounded-full bg-gradient-to-br from-zinc-600 to-zinc-800 text-sm font-bold ring-2 ring-border"
+            trigger={user.name.slice(0, 1).toUpperCase()}
+          >
+            <div className="w-48 rounded-xl border bg-popover p-1.5 text-sm shadow-2xl">
               <p className="px-3 py-2 text-xs text-muted-foreground">{user.email}</p>
               {links.slice(2).map((l) => (
                 <Link key={l.href} href={l.href} className="block rounded-md px-3 py-2 hover:bg-accent">
@@ -75,7 +76,7 @@ export async function Header() {
                 <button className="w-full rounded-md px-3 py-2 text-left text-destructive hover:bg-accent">{t.logout}</button>
               </form>
             </div>
-          </details>
+          </Dropdown>
         ) : (
           <Link href="/login" className={buttonVariants({ size: "sm" })}>
             {t.login}
