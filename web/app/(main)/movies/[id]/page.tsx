@@ -51,7 +51,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
         <div className="relative mx-auto max-w-5xl px-4 py-8">
           <nav className="mb-6 flex flex-wrap gap-2 text-xs text-muted-foreground">
             <Link href="/" className="hover:text-foreground">{t.home}</Link>/
-            <Link href="/" className="hover:text-foreground">{t.movies}</Link>/
+            <Link href="/showtimes" className="hover:text-foreground">{t.movies}</Link>/
             <span>{genres[0]}</span>/
             <span className="text-foreground">{title}</span>
           </nav>
