@@ -63,6 +63,20 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- genres are managed in the admin panel; a movie can have several
+CREATE TABLE IF NOT EXISTS genres (
+  id      serial PRIMARY KEY,
+  name    text NOT NULL UNIQUE,
+  name_ru text NOT NULL DEFAULT '',
+  name_tj text NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS movie_genres (
+  movie_id integer NOT NULL REFERENCES movies ON DELETE CASCADE,
+  genre_id integer NOT NULL REFERENCES genres ON DELETE CASCADE,
+  PRIMARY KEY (movie_id, genre_id)
+);
+
 CREATE INDEX IF NOT EXISTS sessions_starts_at ON sessions (starts_at);
 CREATE INDEX IF NOT EXISTS bookings_session ON bookings (session_id);
 CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);

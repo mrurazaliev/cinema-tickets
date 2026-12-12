@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { readFile } from 'node:fs/promises';
-import { seedData } from './seed-data.js';
+import { seedData, genreNames } from './seed-data.js';
 
 export const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/cinema',
@@ -30,10 +30,30 @@ export async function transaction(work) {
 // Creates missing tables; fills them with sample data when the database is empty.
 // reset: true drops everything first (npm run seed).
 export async function setupDb({ reset = false } = {}) {
-  if (reset) await pool.query('DROP TABLE IF EXISTS bookings, sessions, halls, movies, tokens, users CASCADE');
+  if (reset) await pool.query('DROP TABLE IF EXISTS movie_genres, genres, bookings, sessions, halls, movies, tokens, users CASCADE');
   await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
   const [{ count }] = await q('SELECT count(*)::int AS count FROM users');
   if (count === 0) await seed();
+  await genresFromText();
+}
+
+// Older databases kept genres as text on the movie ("Sci-Fi • Adventure").
+// When there are no genres yet, turn that text into genres + links (with ru/tj names we know).
+async function genresFromText() {
+  const [{ count }] = await q('SELECT count(*)::int AS count FROM genres');
+  if (count > 0) return;
+  const movies = await q("SELECT id, genre FROM movies WHERE genre <> ''");
+  await transaction(async (db) => {
+    for (const movie of movies) {
+      for (const name of movie.genre.split('•').map((g) => g.trim()).filter(Boolean)) {
+        const names = genreNames[name] ?? {};
+        const [genre] = (await q('SELECT id FROM genres WHERE name = $1', [name], db)).length
+          ? await q('SELECT id FROM genres WHERE name = $1', [name], db)
+          : await q('INSERT INTO genres (name, name_ru, name_tj) VALUES ($1, $2, $3) RETURNING id', [name, names.ru ?? '', names.tj ?? ''], db);
+        await q('INSERT INTO movie_genres VALUES ($1, $2) ON CONFLICT DO NOTHING', [movie.id, genre.id], db);
+      }
+    }
+  });
 }
 
 async function seed() {

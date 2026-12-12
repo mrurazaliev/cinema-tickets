@@ -10,8 +10,13 @@ export const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads';
 const HALL_STATUSES = ['normal', 'wip', 'luxury'];
 
 // columns as the web app expects them (camelCase)
-const MOVIE = `id, title, title_ru AS "titleRu", genre, year, duration, age_limit AS "ageLimit", rating, poster,
+// genre: names joined with " • " (as before), genreIds: for the admin form and filters
+const MOVIE = `id, title, title_ru AS "titleRu",
+  (SELECT coalesce(string_agg(g.name, ' • ' ORDER BY g.id), '') FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.movie_id = movies.id) AS genre,
+  (SELECT coalesce(array_agg(mg.genre_id ORDER BY mg.genre_id), '{}') FROM movie_genres mg WHERE mg.movie_id = movies.id) AS "genreIds",
+  year, duration, age_limit AS "ageLimit", rating, poster,
   description, description_ru AS "descriptionRu", director, cast_list AS "cast", tmdb_id AS "tmdbId", trailer`;
+const GENRE = `id, name, name_ru AS "nameRu", name_tj AS "nameTj"`;
 const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
 const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
 const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, payment, created_at AS "createdAt"`;
@@ -29,6 +34,12 @@ async function findOne(table, id, name, db) {
   if (!item) throw new HttpError(404, `${name} not found`);
   return item;
 }
+
+// unique column clash (e.g. two genres with one name) -> 400 instead of 500
+const duplicate = (name) => (error) => {
+  if (error.code === '23505') throw new HttpError(400, `${name} already exists`);
+  throw error;
+};
 
 function required(body, fields) {
   for (const f of fields) {
@@ -123,7 +134,6 @@ function cleanMovie(body) {
   required(body, ['title']);
   return {
     title: String(body.title),
-    genre: String(body.genre ?? ''),
     year: Number(body.year) || new Date().getFullYear(),
     duration: Number(body.duration) || 90,
     age_limit: String(body.ageLimit ?? '0+'),
@@ -136,6 +146,21 @@ function cleanMovie(body) {
     cast_list: String(body.cast ?? ''),
     trailer: youtubeId(body.trailer),
   };
+}
+
+function cleanGenre(body) {
+  required(body, ['name']);
+  return { name: String(body.name).trim(), name_ru: String(body.nameRu ?? ''), name_tj: String(body.nameTj ?? '') };
+}
+
+// replace a movie's genres with the given ids
+async function setMovieGenres(movieId, ids) {
+  if (!Array.isArray(ids)) return;
+  await q('DELETE FROM movie_genres WHERE movie_id = $1', [movieId]);
+  await q(
+    'INSERT INTO movie_genres (movie_id, genre_id) SELECT $1, id FROM genres WHERE id = ANY($2) ON CONFLICT DO NOTHING',
+    [movieId, ids.map(Number).filter(Boolean)],
+  );
 }
 
 function cleanHall(body) {
@@ -167,7 +192,8 @@ async function cleanSession(body) {
 }
 
 const tables = {
-  movies: { name: 'Movie', select: MOVIE, clean: cleanMovie },
+  movies: { name: 'Movie', select: MOVIE, clean: cleanMovie, after: (id, body) => setMovieGenres(id, body.genreIds) },
+  genres: { name: 'Genre', select: GENRE, clean: cleanGenre, order: 'name' },
   halls: { name: 'Hall', select: HALL, clean: cleanHall },
   sessions: { name: 'Session', select: SESSION, clean: cleanSession },
   bookings: { name: 'Booking', select: BOOKING },
@@ -176,9 +202,9 @@ const tables = {
 // CRUD for one table: list, get one, create, update, delete (write = admin only).
 // Deleting a movie or hall also deletes its sessions and their bookings (ON DELETE CASCADE).
 function crud(table) {
-  const { name, select, clean } = tables[table];
+  const { name, select, clean, after, order = 'id' } = tables[table];
   return {
-    [`GET /${table}`]: () => q(`SELECT ${select} FROM ${table} ORDER BY id`),
+    [`GET /${table}`]: () => q(`SELECT ${select} FROM ${table} ORDER BY ${order}`),
     [`GET /${table}/:id`]: ({ params }) => findOne(table, params.id, name),
     [`POST /${table}`]: async ({ req, body }) => {
       await needAdmin(req);
@@ -187,8 +213,9 @@ function crud(table) {
       const [row] = await q(
         `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${select}`,
         Object.values(item),
-      );
-      return row;
+      ).catch(duplicate(name));
+      if (after) await after(row.id, body);
+      return after ? findOne(table, row.id, name) : row;
     },
     [`PUT /${table}/:id`]: async ({ req, params, body }) => {
       await needAdmin(req);
@@ -197,9 +224,10 @@ function crud(table) {
       const [row] = await q(
         `UPDATE ${table} SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${columns.length + 1} RETURNING ${select}`,
         [...Object.values(item), toId(params.id)],
-      );
+      ).catch(duplicate(name));
       if (!row) throw new HttpError(404, `${name} not found`);
-      return row;
+      if (after) await after(row.id, body);
+      return after ? findOne(table, row.id, name) : row;
     },
     [`DELETE /${table}/:id`]: async ({ req, params }) => {
       await needAdmin(req);
@@ -246,6 +274,7 @@ export const routes = {
   // movies + halls + sessions (CRUD)
   ...crud('movies'),
   ...crud('halls'),
+  ...crud('genres'),
   ...crud('sessions'),
 
   // sessions with movie + hall + taken seats (overrides plain GET from crud)

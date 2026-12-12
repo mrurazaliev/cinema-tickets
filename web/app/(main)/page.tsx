@@ -3,15 +3,15 @@ import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { NowShowing, Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
 import { LinkMenu } from "@/shared/ui/menu";
 import { ClockIcon } from "@/shared/ui/icons";
-import type { Hall, Movie, Session } from "@/shared/api/types";
+import type { Hall, Movie, Session, Genre } from "@/shared/api/types";
 
-type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string };
+type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string; genre?: string };
 const FORMATS = ["IMAX", "3D", "2D", "Dolby"];
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
@@ -21,16 +21,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const t = dict[lang];
   const isAdmin = (await getUser())?.role === "admin";
 
-  const [allMovies, sessions, halls] = await Promise.all([
+  const [allMovies, sessions, halls, genres] = await Promise.all([
     api<Movie[]>("/movies"),
     api<Session[]>("/sessions?upcoming=1"),
     api<Hall[]>("/halls"),
+    api<Genre[]>("/genres"),
   ]);
 
   const query = params.q?.trim().toLowerCase();
-  const movies = query
-    ? allMovies.filter((m) => [m.title, m.titleRu, m.genre].some((x) => x?.toLowerCase().includes(query)))
-    : allMovies;
+  // search looks in titles, plot (both languages), genre, director and cast; genre comes from the menu
+  const pickedGenre = genres.find((g) => g.id === Number(params.genre));
+  const movies = allMovies.filter(
+    (m) =>
+      (!query || [m.title, m.titleRu, m.genre, m.description, m.descriptionRu, m.director, m.cast].some((x) => x?.toLowerCase().includes(query))) &&
+      (!pickedGenre || (m.genreIds ?? []).includes(pickedGenre.id)),
+  );
   const ids = new Set(movies.map((m) => m.id));
 
   // filters: day, hall, format, sort
@@ -82,6 +87,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           ))}
 
           <div className="ml-auto flex flex-wrap gap-2">
+            <LinkMenu
+              label={<span><span className="text-muted-foreground">{t.genre}:</span> {pickedGenre ? genreLabel(pickedGenre, lang) : t.all}</span>}
+              options={[{ href: link({ genre: undefined }), label: t.all }, ...genres.map((g) => ({ href: link({ genre: String(g.id) }), label: genreLabel(g, lang), active: g === pickedGenre }))]}
+            />
             <LinkMenu
               label={pickedHall ? hallName(pickedHall, lang) : t.allHalls}
               options={[{ href: link({ hall: undefined }), label: t.allHalls }, ...halls.filter((h) => h.status !== "wip").map((h) => ({ href: link({ hall: String(h.id) }), label: hallName(h, lang), active: String(h.id) === params.hall }))]}

@@ -3,13 +3,13 @@ import { notFound } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, movieDescription, movieTitle, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, movieDescription, movieTitle, TIME_ZONE, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
 import { Poster, TrailerButton } from "@/features/movies";
 import { ShareButton } from "@/shared/ui/share-button";
 
 import { buttonVariants } from "@/shared/ui/button";
 import { ArrowRight, CheckIcon, StarIcon } from "@/shared/ui/icons";
-import type { Movie, Session } from "@/shared/api/types";
+import type { Genre, Movie, Session } from "@/shared/api/types";
 
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
@@ -25,7 +25,8 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   const title = movieTitle(movie, lang);
   const today = dayKey(new Date().toISOString());
   const formats = [...new Set(sessions.map((s) => s.format))].slice(0, 2);
-  const genres = movie.genre.split("•").map((g) => g.trim());
+  const allGenres = await api<Genre[]>("/genres");
+  const genres = allGenres.filter((g) => movie.genreIds?.includes(g.id)).map((g) => genreLabel(g, lang));
 
   // day -> hall -> sessions
   const days = new Map<string, Map<number, Session[]>>();

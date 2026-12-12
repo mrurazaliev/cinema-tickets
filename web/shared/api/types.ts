@@ -15,6 +15,7 @@ export type Movie = {
   director: string;
   cast: string;
   trailer?: string;
+  genreIds?: number[];
 };
 
 export type Hall = {
@@ -60,4 +61,11 @@ export type Booking = {
   createdAt: string;
   session: Session;
   user?: User;
+};
+
+export type Genre = {
+  id: number;
+  name: string;
+  nameRu: string;
+  nameTj: string;
 };

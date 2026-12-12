@@ -94,3 +94,8 @@ export function hallName(hall: { name: string }, lang: Lang) {
 export function hallFeatures(hall: { features?: string }, lang: Lang) {
   return (hall.features ?? "").split("•").map((f) => translateWord(f, lang)).join(" • ");
 }
+
+// genre name in the chosen language (falls back to the English name)
+export function genreLabel(genre: { name: string; nameRu?: string; nameTj?: string }, lang: Lang) {
+  return (lang === "ru" ? genre.nameRu : lang === "tj" ? genre.nameTj : "") || genre.name;
+}
