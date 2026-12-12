@@ -3,7 +3,7 @@ import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, hallFeatures, genreLabel, movieGenreText } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { NowShowing, Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
@@ -67,7 +67,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <main className="mx-auto max-w-6xl space-y-12 px-4 py-8">
       <NowShowing
         title={t.nowShowing}
-        items={movies.map((movie) => ({ movie, title: movieTitle(movie, lang), duration: formatDuration(movie.duration) }))}
+        items={movies.map((movie) => ({ movie: { ...movie, genre: movieGenreText(movie, genres, lang) }, title: movieTitle(movie, lang), duration: formatDuration(movie.duration) }))}
       />
 
       <section>

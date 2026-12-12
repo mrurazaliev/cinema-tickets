@@ -134,3 +134,24 @@ export async function saveGenre(formData: FormData) {
 export async function deleteGenre(formData: FormData) {
   await remove("genres", formData);
 }
+
+// seat control on /admin/sessions/[id]: block = book for the box office (as admin), free = take seats out of bookings
+export async function blockSeats(sessionId: number, seats: string[]) {
+  try {
+    await api("/bookings", { method: "POST", body: { sessionId, seats, payment: "cash" } });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Error" };
+  }
+  revalidatePath("/", "layout");
+  return { error: null };
+}
+
+export async function freeSeats(sessionId: number, seats: string[]) {
+  try {
+    await api(`/sessions/${sessionId}/free-seats`, { method: "POST", body: { seats } });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : "Error" };
+  }
+  revalidatePath("/", "layout");
+  return { error: null };
+}

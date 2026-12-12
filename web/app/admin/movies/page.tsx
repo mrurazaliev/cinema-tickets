@@ -10,7 +10,7 @@ import { UploadIcon } from "@/shared/ui/icons";
 import type { Genre, Hall, Movie, Session } from "@/shared/api/types";
 import Link from "next/link";
 import { cn } from "@/shared/lib/utils";
-import { genreLabel } from "@/shared/lib/format";
+import { genreLabel, movieGenreText } from "@/shared/lib/format";
 
 const AGES = ["0+", "6+", "12+", "16+", "18+"];
 const PAGE = 6;
@@ -106,7 +106,12 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
                     <div className="w-10 shrink-0"><Poster movie={m} className="rounded" /></div>
                     <div>
                       <p className="font-medium">{m.title}</p>
-                      <p className="text-xs text-muted-foreground">{m.genre.replace(" • ", " / ")}</p>
+                      <p className="text-xs text-muted-foreground">{movieGenreText(m, genres, lang).replaceAll(" • ", " / ")}</p>
+                      {m.trailer ? (
+                        <a href={`https://www.youtube.com/watch?v=${m.trailer}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">▶ {t.watchTrailer}</a>
+                      ) : (
+                        <Link href={`/admin/movies?edit=${m.id}`} className="text-xs text-muted-foreground hover:text-foreground">+ {t.trailerLink}</Link>
+                      )}
                       <p className="text-xs text-muted-foreground">{m.duration} {t.min}</p>
                     </div>
                   </div>

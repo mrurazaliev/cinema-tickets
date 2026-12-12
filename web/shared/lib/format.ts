@@ -99,3 +99,9 @@ export function hallFeatures(hall: { features?: string }, lang: Lang) {
 export function genreLabel(genre: { name: string; nameRu?: string; nameTj?: string }, lang: Lang) {
   return (lang === "ru" ? genre.nameRu : lang === "tj" ? genre.nameTj : "") || genre.name;
 }
+
+// the movie's genres as text in the chosen language ("Фантастика • Приключения")
+export function movieGenreText(movie: { genre: string; genreIds?: number[] }, genres: { id: number; name: string; nameRu?: string; nameTj?: string }[], lang: Lang) {
+  const list = genres.filter((g) => movie.genreIds?.includes(g.id));
+  return list.length ? list.map((g) => genreLabel(g, lang)).join(" • ") : movie.genre;
+}

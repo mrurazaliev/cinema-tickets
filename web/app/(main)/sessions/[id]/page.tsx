@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { apiOrNull } from "@/shared/api/server";
+import { api, apiOrNull } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDate, formatDuration, formatTime, movieTitle, hallName, hallFeatures } from "@/shared/lib/format";
+import { dayKey, formatDate, formatDuration, formatTime, movieTitle, hallName, hallFeatures, movieGenreText } from "@/shared/lib/format";
 import { SeatMap } from "@/features/sessions";
 import { Card } from "@/shared/ui/card";
-import type { Session } from "@/shared/api/types";
+import type { Genre, Session } from "@/shared/api/types";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -42,7 +42,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ) : !session.bookable ? (
         <Card className="p-10 text-center text-muted-foreground">{t.started}</Card>
       ) : (
-        <SeatMap initial={session} t={t} title={title} when={`${isToday ? t.today : formatDate(session.startsAt, lang)} • ${formatTime(session.startsAt)}`} loggedIn={!!user} />
+        <SeatMap initial={{ ...session, movie: { ...movie, genre: movieGenreText(movie, await api<Genre[]>("/genres"), lang) } }} t={t} title={title} when={`${isToday ? t.today : formatDate(session.startsAt, lang)} • ${formatTime(session.startsAt)}`} loggedIn={!!user} />
       )}
     </main>
   );
