@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS movies (
   trailer        text NOT NULL DEFAULT ''
 );
 
+-- databases made before payments existed
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cash';
+
 -- databases made before trailers existed
 ALTER TABLE movies ADD COLUMN IF NOT EXISTS trailer text NOT NULL DEFAULT '';
 

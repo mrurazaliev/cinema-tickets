@@ -56,6 +56,7 @@ export type Booking = {
   seats: string[];
   total: number;
   status?: "active" | "cancelled";
+  payment?: "card" | "alif" | "dc" | "cash";
   createdAt: string;
   session: Session;
   user?: User;

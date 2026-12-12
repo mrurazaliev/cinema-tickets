@@ -107,6 +107,11 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                       <span key={r.row} className="rounded-md border px-2 py-1">{t.rowWord} {r.row} • {t.seatsWord} {r.seats}</span>
                     ))}
                     {b.seats.length > 2 && <span className="rounded-md border px-2 py-1">{b.seats.length} {t.tickets_}</span>}
+                    {b.payment && (
+                      <span className="rounded-md border px-2 py-1">
+                        {t.paidBy}: {{ card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash }[b.payment]}
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs text-muted-foreground">
                     <span>

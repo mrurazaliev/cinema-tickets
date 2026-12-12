@@ -14,7 +14,8 @@ const MOVIE = `id, title, title_ru AS "titleRu", genre, year, duration, age_limi
   description, description_ru AS "descriptionRu", director, cast_list AS "cast", tmdb_id AS "tmdbId", trailer`;
 const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
 const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
-const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, created_at AS "createdAt"`;
+const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, payment, created_at AS "createdAt"`;
+const PAYMENTS = ['card', 'alif', 'dc', 'cash'];
 
 // ---------- helpers ----------
 
@@ -280,6 +281,8 @@ export const routes = {
     required(body, ['sessionId', 'seats']);
     if (!Array.isArray(body.seats) || body.seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
     const seats = [...new Set(body.seats.map(String))];
+    const payment = body.payment ?? 'cash';
+    if (!PAYMENTS.includes(payment)) throw new HttpError(400, 'Unknown payment method');
 
     return transaction(async (db) => {
       // FOR UPDATE locks the session row, so two people can't book the same seat at the same moment
@@ -299,8 +302,8 @@ export const routes = {
 
       const total = seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(seat.split('-')[0])), 0);
       const [booking] = await q(
-        `INSERT INTO bookings (session_id, user_id, seats, total) VALUES ($1, $2, $3, $4) RETURNING ${BOOKING}`,
-        [session.id, user.id, seats, total], db,
+        `INSERT INTO bookings (session_id, user_id, seats, total, payment) VALUES ($1, $2, $3, $4, $5) RETURNING ${BOOKING}`,
+        [session.id, user.id, seats, total, payment], db,
       );
       return booking;
     });

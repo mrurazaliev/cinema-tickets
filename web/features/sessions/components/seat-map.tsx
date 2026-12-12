@@ -3,11 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
 import { useSeats } from "../seats-store";
 import { useSessionQuery } from "../api";
-import { bookTicket } from "../actions";
-import { queryKeys } from "@/shared/api/queryKeys";
 import { formatDuration, isVipSeat, rowLetter } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { Poster } from "@/features/movies";
@@ -27,12 +24,11 @@ type Props = { initial: Session; t: Dict; title: string; when: string; loggedIn:
 
 export function SeatMap({ initial, t, title, when, loggedIn }: Props) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const { data: session } = useSessionQuery(initial);
 
-  const { sessionId, seats, toggle, clear } = useSeats();
+  const { sessionId, seats, toggle } = useSeats();
   const hall = session.hall!;
   const movie = session.movie!;
   const selected = sessionId === session.id ? seats.filter((s) => !session.takenSeats.includes(s)) : [];
@@ -42,18 +38,10 @@ export function SeatMap({ initial, t, title, when, loggedIn }: Props) {
   const total = regularSelected * session.price + vipSelected.length * session.vipPrice;
   const imax = session.format.includes("IMAX");
 
+  // next step: payment page with the chosen seats
   function book() {
     setError("");
-    startTransition(async () => {
-      const res = await bookTicket(session.id, selected);
-      if (res.error) {
-        setError(res.error);
-        queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(session.id) });
-        return;
-      }
-      clear();
-      router.push("/my-tickets?booked=1");
-    });
+    startTransition(() => router.push(`/checkout?session=${session.id}&seats=${selected.join(",")}`));
   }
 
   return (
@@ -192,7 +180,7 @@ export function SeatMap({ initial, t, title, when, loggedIn }: Props) {
 
         {loggedIn ? (
           <Button size="lg" className="w-full" onClick={book} disabled={pending || selected.length === 0}>
-            {pending ? t.booking : t.confirmBooking} <ArrowRight className="size-4" />
+            {pending ? t.booking : t.continueToPayment} <ArrowRight className="size-4" />
           </Button>
         ) : (
           <Link href={`/login?next=/sessions/${session.id}`} className={buttonVariants({ size: "lg", className: "w-full" })}>
