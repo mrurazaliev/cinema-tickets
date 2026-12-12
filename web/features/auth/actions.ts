@@ -10,7 +10,7 @@ type AuthResponse = { token: string; user: User };
 export type FormState = { error: string } | null;
 
 async function saveToken(token: string) {
-  (await cookies()).set("token", token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  (await cookies()).set("token", token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
 }
 
 export async function login(_: FormState, formData: FormData): Promise<FormState> {

@@ -22,12 +22,6 @@ export function toInputDate(iso: string) {
   return d.toISOString().slice(0, 16);
 }
 
-// "1-5" -> row 1, seat 5
-export function seatLabel(seat: string, rowWord: string, seatWord: string) {
-  const [row, num] = seat.split("-");
-  return `${rowWord} ${row}, ${seatWord} ${num}`;
-}
-
 // "1-5" -> "A5"
 export function rowLetter(row: number) {
   return String.fromCharCode(64 + row);
@@ -36,11 +30,6 @@ export function rowLetter(row: number) {
 export function seatName(seat: string) {
   const [row, num] = seat.split("-").map(Number);
   return `${rowLetter(row)}${num}`;
-}
-
-// "Hall 01 • IMAX Theater"
-export function hallLabel(hall: { id: number; name: string }) {
-  return `Hall ${String(hall.id).padStart(2, "0")} • ${hall.name}`;
 }
 
 // 166 -> "2h 46m"

@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS movie_genres (
 );
 
 CREATE INDEX IF NOT EXISTS sessions_starts_at ON sessions (starts_at);
+-- poster images uploaded from the admin panel
+CREATE TABLE IF NOT EXISTS uploads (
+  name text PRIMARY KEY,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS bookings_session ON bookings (session_id);
 CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
 

@@ -4,17 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api, ApiError } from "@/shared/api/server";
 
-export async function bookTicket(sessionId: number, seats: string[]) {
-  try {
-    await api("/bookings", { method: "POST", body: { sessionId, seats } });
-  } catch (error) {
-    return { error: error instanceof ApiError ? error.message : "Error" };
-  }
-  revalidatePath(`/sessions/${sessionId}`);
-  revalidatePath("/my-tickets");
-  return { error: null };
-}
-
 export type PayState = { error: string | null };
 
 // Demo payment: checks the form looks right, then books. No money is charged and card numbers are not sent or saved.
