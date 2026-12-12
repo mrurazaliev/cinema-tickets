@@ -31,9 +31,6 @@ CREATE TABLE IF NOT EXISTS movies (
   trailer        text NOT NULL DEFAULT ''
 );
 
--- databases made before payments existed
-ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cash';
-
 -- databases made before trailers existed
 ALTER TABLE movies ADD COLUMN IF NOT EXISTS trailer text NOT NULL DEFAULT '';
 
@@ -69,3 +66,6 @@ CREATE TABLE IF NOT EXISTS bookings (
 CREATE INDEX IF NOT EXISTS sessions_starts_at ON sessions (starts_at);
 CREATE INDEX IF NOT EXISTS bookings_session ON bookings (session_id);
 CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
+
+-- databases made before payments existed
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cash';
