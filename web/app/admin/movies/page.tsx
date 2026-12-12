@@ -1,70 +1,152 @@
-import Link from "next/link";
 import { api } from "@/shared/api/server";
+import { getLang } from "@/shared/lib/i18n/server";
+import { dict, type Dict } from "@/shared/lib/i18n/dict";
+import { dayKey, formatTime } from "@/shared/lib/format";
+import { createMovieWithShowtime, deleteMovie, saveMovie } from "@/features/admin/actions";
+import { ErrorBox, Field, Modal, ModalFooter, PageHeader, Pagination, RowActions, StatusPill, input } from "@/features/admin/components/admin-ui";
+import { Poster } from "@/features/movies";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
-import { getT } from "@/shared/lib/i18n/server";
-import { saveMovie, deleteMovie } from "@/features/admin/actions";
-import { ErrorBox, Field, FormBox, RowActions, SaveButton, input } from "@/features/admin/components/admin-ui";
-import type { Movie } from "@/shared/api/types";
+import { UploadIcon } from "@/shared/ui/icons";
+import type { Hall, Movie, Session } from "@/shared/api/types";
 
-type Props = { searchParams: Promise<{ edit?: string; error?: string }> };
+const AGES = ["0+", "6+", "12+", "16+", "18+"];
+const PAGE = 6;
+
+type Props = { searchParams: Promise<{ edit?: string; modal?: string; error?: string; q?: string; page?: string }> };
+
+function PosterField({ t, value }: { t: Dict; value?: string }) {
+  return (
+    <Field label={t.posterImage} className="col-span-2 sm:col-span-1">
+      <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed text-xs text-muted-foreground hover:border-primary/60">
+        <UploadIcon className="size-4" /> {t.uploadPoster}
+        <input type="file" name="posterFile" accept="image/*" className="sr-only" />
+      </label>
+      <input name="poster" defaultValue={value} placeholder={t.orPosterUrl} className={`${input} mt-2 h-8 text-xs`} />
+    </Field>
+  );
+}
 
 export default async function AdminMoviesPage({ searchParams }: Props) {
-  const { edit, error } = await searchParams;
-  const t = await getT();
-  const movies = await api<Movie[]>("/movies");
+  const { edit, modal, error, q, page: pageParam } = await searchParams;
+  const lang = await getLang();
+  const t = dict[lang];
+  const [movies, sessions, halls] = await Promise.all([api<Movie[]>("/movies"), api<Session[]>("/sessions?upcoming=1"), api<Hall[]>("/halls")]);
+
+  const filtered = movies.filter((m) => !q || `${m.title} ${m.titleRu} ${m.genre}`.toLowerCase().includes(q.toLowerCase()));
+  const page = Math.max(1, Number(pageParam) || 1);
+  const rows = filtered.slice((page - 1) * PAGE, page * PAGE);
   const current = movies.find((m) => m.id === Number(edit));
+  const today = dayKey(new Date().toISOString());
 
   return (
     <>
+      <PageHeader t={t} title={t.moviesShowtimes} subtitle={t.adminSubtitle} section={t.moviesShowtimes} base="/admin/movies" q={q} createLabel={t.createNew} />
       <ErrorBox error={error} />
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead >#</TableHead>
-              <TableHead>{t.title}</TableHead>
-              <TableHead>{t.genre}</TableHead>
-              <TableHead>{t.year}</TableHead>
-              <TableHead>{t.rating}</TableHead>
-              <TableHead className="text-right">{t.actions}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {movies.map((m) => (
-              <TableRow key={m.id} className={m.id === current?.id ? "bg-primary/10" : ""}>
-                <TableCell >{m.id}</TableCell>
-                <TableCell>
-                  <Link href={`/movies/${m.id}`} className="font-medium hover:text-primary">{m.title}</Link>
-                </TableCell>
-                <TableCell>{m.genre}</TableCell>
-                <TableCell>{m.year}</TableCell>
-                <TableCell>{m.rating}</TableCell>
-                <TableCell >
-                  <RowActions t={t} id={m.id} editHref={`/admin/movies?edit=${m.id}`} onDelete={deleteMovie} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
 
-        <FormBox t={t} editing={!!current} listHref="/admin/movies">
-          {/* key resets the form when switching between items */}
-          <form key={current?.id ?? "new"} action={saveMovie} className="space-y-2">
-            {current && <input type="hidden" name="id" value={current.id} />}
-            <Field label={t.title}><input name="title" required defaultValue={current?.title} className={input} /></Field>
-            <Field label={t.genre}><input name="genre" defaultValue={current?.genre} className={input} /></Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={t.year}><input name="year" type="number" defaultValue={current?.year ?? 2026} className={input} /></Field>
-              <Field label={`${t.duration}, ${t.min}`}><input name="duration" type="number" defaultValue={current?.duration ?? 90} className={input} /></Field>
-              <Field label={t.age}><input name="ageLimit" defaultValue={current?.ageLimit ?? "12+"} className={input} /></Field>
-              <Field label={t.rating}><input name="rating" type="number" step="0.1" min="0" max="10" defaultValue={current?.rating ?? 7} className={input} /></Field>
-            </div>
-            <Field label={t.poster}><input name="poster" type="url" defaultValue={current?.poster} className={input} /></Field>
-            <Field label={t.description}><textarea name="description" rows={3} defaultValue={current?.description} className={input} /></Field>
-            <SaveButton t={t} editing={!!current} />
-          </form>
-        </FormBox>
+      <Table>
+        <TableHeader>
+          <tr>
+            <TableHead className="w-10"><input type="checkbox" className="accent-primary" aria-label="Select all" /></TableHead>
+            <TableHead>{t.movie}</TableHead>
+            <TableHead>{t.halls_}</TableHead>
+            <TableHead>{t.showtimes}</TableHead>
+            <TableHead>{t.capacity}</TableHead>
+            <TableHead>{t.basePrice}</TableHead>
+            <TableHead>{t.status}</TableHead>
+            <TableHead className="text-right">{t.actions}</TableHead>
+          </tr>
+        </TableHeader>
+        <TableBody>
+          {rows.map((m) => {
+            const own = sessions.filter((s) => s.movieId === m.id);
+            const hallIds = [...new Set(own.map((s) => s.hallId))];
+            const times = own.filter((s) => dayKey(s.startsAt) === (own[0] ? dayKey(own[0].startsAt) : today)).slice(0, 3).map((s) => formatTime(s.startsAt));
+            const seats = own.reduce((sum, s) => sum + (s.hall ? s.hall.rows * s.hall.seatsPerRow : 0), 0);
+            const taken = own.reduce((sum, s) => sum + s.takenSeats.length, 0);
+            return (
+              <TableRow key={m.id}>
+                <TableCell><input type="checkbox" className="accent-primary" aria-label={m.title} /></TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 shrink-0"><Poster movie={m} className="rounded" /></div>
+                    <div>
+                      <p className="font-medium">{m.title}</p>
+                      <p className="text-xs text-muted-foreground">{m.genre.replace(" • ", " / ")}</p>
+                      <p className="text-xs text-muted-foreground">{m.duration} {t.min}</p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {hallIds.slice(0, 2).map((id) => (
+                      <span key={id} className="rounded-full border px-2 py-0.5 text-xs">{t.hall} {id} - {halls.find((h) => h.id === id)?.name}</span>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="text-xs">{times.join(", ") || "—"}</TableCell>
+                <TableCell className="text-xs">{taken} / {seats} {t.seats_}</TableCell>
+                <TableCell>{own[0]?.price ?? "—"} TJS</TableCell>
+                <TableCell><StatusPill ok={own.length > 0}>{own.length ? t.active : t.noShows}</StatusPill></TableCell>
+                <TableCell><RowActions id={m.id} editHref={`/admin/movies?edit=${m.id}`} onDelete={deleteMovie} /></TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <div className="-mt-px rounded-b-xl border bg-card">
+        <Pagination t={t} page={page} pageSize={PAGE} total={filtered.length} href={(p) => `/admin/movies?page=${p}${q ? `&q=${q}` : ""}`} />
       </div>
+
+      {modal === "new" && (
+        <Modal title={t.addMovieShowtime} subtitle={t.addMovieSub} closeHref="/admin/movies">
+          <form action={createMovieWithShowtime}>
+            <div className="grid grid-cols-2 gap-4 p-5">
+              <Field label={t.movieTitle} className="col-span-2 sm:col-span-1"><input name="title" required placeholder="e.g. Interstellar" className={input} /></Field>
+              <Field label={t.genre} className="col-span-2 sm:col-span-1"><input name="genre" placeholder="Sci-Fi • Drama" className={input} /></Field>
+              <Field label={`${t.duration} (${t.min})`}><input name="duration" type="number" min="1" defaultValue={120} className={input} /></Field>
+              <Field label={t.hall}>
+                <select name="hallId" className={input}>
+                  {halls.filter((h) => h.status !== "wip").map((h) => <option key={h.id} value={h.id}>{t.hall} {h.id} ({h.name})</option>)}
+                </select>
+              </Field>
+              <Field label={t.date}><input name="date" type="date" defaultValue={today} className={input} /></Field>
+              <Field label={t.showtime}><input name="time" type="time" defaultValue="19:30" className={input} /></Field>
+              <Field label={`${t.ticketPrice} (TJS)`}><input name="price" type="number" min="0" defaultValue={50} className={input} /></Field>
+              <Field label={t.year}><input name="year" type="number" defaultValue={2026} className={input} /></Field>
+              <PosterField t={t} />
+              <Field label={t.ageRestriction} className="col-span-2 sm:col-span-1">
+                <select name="ageLimit" defaultValue="12+" className={input}>{AGES.map((a) => <option key={a}>{a}</option>)}</select>
+              </Field>
+            </div>
+            <ModalFooter cancelHref="/admin/movies" cancel={t.cancelEdit} submit={t.createMovieShowtime} />
+          </form>
+        </Modal>
+      )}
+
+      {current && (
+        <Modal title={`${t.editItem}: ${current.title}`} closeHref="/admin/movies">
+          <form action={saveMovie}>
+            <input type="hidden" name="id" value={current.id} />
+            <div className="grid max-h-[65vh] grid-cols-2 gap-4 overflow-y-auto p-5">
+              <Field label={t.movieTitle}><input name="title" required defaultValue={current.title} className={input} /></Field>
+              <Field label={t.titleRu}><input name="titleRu" defaultValue={current.titleRu} className={input} /></Field>
+              <Field label={t.genre}><input name="genre" defaultValue={current.genre} className={input} /></Field>
+              <Field label={`${t.duration} (${t.min})`}><input name="duration" type="number" defaultValue={current.duration} className={input} /></Field>
+              <Field label={t.year}><input name="year" type="number" defaultValue={current.year} className={input} /></Field>
+              <Field label={t.rating}><input name="rating" type="number" step="0.1" min="0" max="10" defaultValue={current.rating} className={input} /></Field>
+              <Field label={t.ageRestriction}>
+                <select name="ageLimit" defaultValue={current.ageLimit} className={input}>{AGES.map((a) => <option key={a}>{a}</option>)}</select>
+              </Field>
+              <Field label={t.director}><input name="director" defaultValue={current.director} className={input} /></Field>
+              <Field label={t.cast} className="col-span-2"><input name="cast" defaultValue={current.cast} className={input} /></Field>
+              <PosterField t={t} value={current.poster} />
+              <Field label={t.description} className="col-span-2"><textarea name="description" rows={2} defaultValue={current.description} className={`${input} h-auto py-2`} /></Field>
+              <Field label={t.descriptionRu} className="col-span-2"><textarea name="descriptionRu" rows={2} defaultValue={current.descriptionRu} className={`${input} h-auto py-2`} /></Field>
+            </div>
+            <ModalFooter cancelHref="/admin/movies" cancel={t.cancelEdit} submit={t.save} />
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

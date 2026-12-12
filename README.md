@@ -38,3 +38,11 @@ Hall status: `normal`, `luxury` (price ×1.5), `wip` (booking closed).
 UI kit: shadcn/ui-style components in `web/shared/ui` (button, card, badge, input, table, skeleton). `components.json` is set up, so `npx shadcn add <name>` puts new ones in the same folder.
 
 Tip: `npm run dev` compiles each page the first time you open it, so the first click can take a few seconds. `npm run build && npm start` shows real speed.
+
+## Data
+
+Movies are real films with info and posters from [TMDB](https://www.themoviedb.org) (posters load from image.tmdb.org). `npm run seed` in `server/` resets the data: 9 movies, 6 halls, 5 days of showtimes and some sold seats.
+
+Pricing: base price per showtime; VIP seats cost ×1.5. In a `luxury` hall every seat is VIP, in a `normal` hall the last 2 rows are VIP. `wip` halls can't be booked.
+
+Admin poster upload saves files to `server/uploads/` and serves them at `/uploads/...`.
