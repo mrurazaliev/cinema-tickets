@@ -1,8 +1,9 @@
+import { getUser } from "@/features/auth/session";
 import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { NowShowing, Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
@@ -12,12 +13,13 @@ import type { Hall, Movie, Session } from "@/shared/api/types";
 
 type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string };
 const FORMATS = ["IMAX", "3D", "2D", "Dolby"];
-const locales = { ru: "ru-RU", tj: "ru-RU", en: "en-GB" };
+const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const lang = await getLang();
   const t = dict[lang];
+  const isAdmin = (await getUser())?.role === "admin";
 
   const [allMovies, sessions, halls] = await Promise.all([
     api<Movie[]>("/movies"),
@@ -54,7 +56,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     `${d === today ? t.today : i === 1 && days[0] === today ? t.tomorrow : fmt(d, { weekday: "short" })}, ${fmt(d, { month: "short", day: "numeric" })}`;
   const timeLabel = (s: Session) => `${dayKey(s.startsAt) === today ? t.today : fmt(dayKey(s.startsAt), { weekday: "short", day: "numeric" })} • ${formatTime(s.startsAt)}`;
 
-  const hallName = halls.find((h) => h.id === Number(params.hall))?.name;
+  const pickedHall = halls.find((h) => h.id === Number(params.hall));
 
   return (
     <main className="mx-auto max-w-6xl space-y-12 px-4 py-8">
@@ -81,8 +83,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
           <div className="ml-auto flex flex-wrap gap-2">
             <LinkMenu
-              label={hallName ?? t.allHalls}
-              options={[{ href: link({ hall: undefined }), label: t.allHalls }, ...halls.filter((h) => h.status !== "wip").map((h) => ({ href: link({ hall: String(h.id) }), label: h.name, active: String(h.id) === params.hall }))]}
+              label={pickedHall ? hallName(pickedHall, lang) : t.allHalls}
+              options={[{ href: link({ hall: undefined }), label: t.allHalls }, ...halls.filter((h) => h.status !== "wip").map((h) => ({ href: link({ hall: String(h.id) }), label: hallName(h, lang), active: String(h.id) === params.hall }))]}
             />
             <LinkMenu
               label={<span><span className="text-muted-foreground">{t.format}:</span> {params.format ?? "IMAX, 3D, 2D"}</span>}
@@ -115,7 +117,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   </span>
                   <div className="mt-auto flex items-center justify-between pt-2">
                     <span className="text-lg font-bold">{s.finalPrice} TJS</span>
-                    <Link href={`/sessions/${s.id}`} className={buttonVariants({ size: "sm" })}>{t.buyTicket}</Link>
+                    {!isAdmin && <Link href={`/sessions/${s.id}`} className={buttonVariants({ size: "sm" })}>{t.buyTicket}</Link>}
                   </div>
                 </div>
               </div>

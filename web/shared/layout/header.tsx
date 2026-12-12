@@ -18,7 +18,7 @@ export async function Header() {
   const links = [
     { href: "/", label: t.movies, show: true },
     { href: "/halls", label: t.halls, show: true },
-    { href: "/my-tickets", label: t.myTickets, show: !!user },
+    { href: "/my-tickets", label: t.myTickets, show: !!user && user.role !== "admin" },
     { href: "/admin", label: t.admin, show: user?.role === "admin" },
   ].filter((l) => l.show);
 

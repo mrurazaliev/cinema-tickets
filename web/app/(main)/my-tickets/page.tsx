@@ -4,14 +4,14 @@ import { api } from "@/shared/api/server";
 import { requireUser } from "@/features/auth";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { formatTime, movieTitle, rowLetter, TIME_ZONE } from "@/shared/lib/format";
+import { formatTime, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
 import { cancelBooking } from "@/features/bookings/actions";
 import { Poster } from "@/features/movies";
 import { SearchIcon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
 import type { Booking } from "@/shared/api/types";
 
-const locales = { ru: "ru-RU", tj: "ru-RU", en: "en-GB" };
+const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 type Tab = "upcoming" | "past" | "cancelled";
 
 // "2-14", "2-15" -> [{ row: "B", seats: "14, 15" }]
@@ -101,7 +101,7 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                     {title} ({s.format})
                   </Link>
                   <div className="flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-md border px-2 py-1">{t.hall} {s.hallId} • {s.hall?.name}</span>
+                    <span className="rounded-md border px-2 py-1">{t.hall} {s.hallId} • {s.hall && hallName(s.hall, lang)}</span>
                     <span className="rounded-md border px-2 py-1">{when(s.startsAt)}</span>
                     {rows.map((r) => (
                       <span key={r.row} className="rounded-md border px-2 py-1">{t.rowWord} {r.row} • {t.seatsWord} {r.seats}</span>

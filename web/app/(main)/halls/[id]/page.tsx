@@ -1,9 +1,10 @@
+import { getUser } from "@/features/auth/session";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { HallBadge } from "@/features/halls";
 import { Poster } from "@/features/movies";
@@ -11,7 +12,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { ChevronLeft, ScreenIcon, SeatIcon, StarIcon } from "@/shared/ui/icons";
 import type { Hall, Session } from "@/shared/api/types";
 
-const locales = { ru: "ru-RU", tj: "ru-RU", en: "en-GB" };
+const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string }> };
 
@@ -20,6 +21,7 @@ export default async function HallPage({ params, searchParams }: Props) {
   const { day } = await searchParams;
   const lang = await getLang();
   const t = dict[lang];
+  const isAdmin = (await getUser())?.role === "admin";
 
   const hall = await apiOrNull<Hall>(`/halls/${id}`);
   if (!hall) notFound();
@@ -45,7 +47,7 @@ export default async function HallPage({ params, searchParams }: Props) {
         <ChevronLeft className="size-4" /> {t.backToHalls}
       </Link>
       <nav className="my-4 text-sm text-muted-foreground">
-        <Link href="/halls" className="hover:text-foreground">{t.halls}</Link> / <span className="text-foreground">{t.hall} {hall.id} {hall.name}</span>
+        <Link href="/halls" className="hover:text-foreground">{t.halls}</Link> / <span className="text-foreground">{t.hall} {hall.id} {hallName(hall, lang)}</span>
       </nav>
 
       <section className="grid gap-8 rounded-2xl border bg-card p-6 lg:grid-cols-[1fr_380px] lg:p-8">
@@ -54,7 +56,7 @@ export default async function HallPage({ params, searchParams }: Props) {
             {hall.status === "luxury" ? "Premium hall" : "Standard hall"} • Screen {hall.id}
           </span>
           <h1 className="flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">
-            {t.hall} {hall.id}: {hall.name}
+            {t.hall} {hall.id}: {hallName(hall, lang)}
             {hall.status === "luxury" ? (
               <span className="flex items-center gap-1 rounded-full border border-gold/50 bg-gold/10 px-2.5 py-0.5 text-sm font-medium text-gold">
                 <StarIcon className="size-3.5" /> {t.luxuryPrice}
@@ -68,7 +70,7 @@ export default async function HallPage({ params, searchParams }: Props) {
               <SeatIcon className="size-4 text-muted-foreground" /> {t.capacity}: {hall.rows * hall.seatsPerRow} {t.seats_} ({hall.rows}×{hall.seatsPerRow})
             </span>
             <span className="flex items-center gap-2 rounded-lg border px-3 py-1.5">
-              <ScreenIcon className="size-4 text-muted-foreground" /> {t.features}: {hall.features}
+              <ScreenIcon className="size-4 text-muted-foreground" /> {t.features}: {hallFeatures(hall, lang)}
             </span>
           </div>
           <p className="max-w-2xl text-muted-foreground">
@@ -156,7 +158,7 @@ export default async function HallPage({ params, searchParams }: Props) {
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
                 <span className="font-bold">{items[0].finalPrice} TJS</span>
-                {items[0].bookable && (
+                {items[0].bookable && !isAdmin && (
                   <Link href={`/sessions/${items[0].id}`} className={buttonVariants({ size: "sm" })}>{t.buyTickets}</Link>
                 )}
               </div>

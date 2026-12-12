@@ -61,3 +61,36 @@ export function movieDescription(movie: { description: string; descriptionRu?: s
 export function isVipSeat(hall: { status: string; rows: number }, row: number) {
   return hall.status === "luxury" || (hall.rows >= 6 && row > hall.rows - 2);
 }
+
+// Names and features of the halls, translated (words we don't know stay as they are)
+const hallWords: Record<string, { ru: string; tj: string }> = {
+  "IMAX Theater": { ru: "Зал IMAX", tj: "Толори IMAX" },
+  "Main Screen": { ru: "Главный зал", tj: "Толори асосӣ" },
+  "VIP Lounge": { ru: "VIP-зал", tj: "Толори VIP" },
+  "Screen 4": { ru: "Зал 4", tj: "Толори 4" },
+  "Dolby Cinema": { ru: "Dolby Cinema", tj: "Dolby Cinema" },
+  "Sound Refurbishment": { ru: "Ремонт звука", tj: "Таъмири садо" },
+  "4K Laser Projection": { ru: "4K лазерная проекция", tj: "Проексияи лазерии 4K" },
+  "Recliners": { ru: "Кресла-реклайнеры", tj: "Курсиҳои реклайнер" },
+  "Digital Laser": { ru: "Цифровой лазер", tj: "Лазери рақамӣ" },
+  "7.1 Surround": { ru: "Объёмный звук 7.1", tj: "Садои 7.1" },
+  "Ultra Recline": { ru: "Ультра-реклайнеры", tj: "Курсиҳои ултра" },
+  "Dine-In": { ru: "Еда в зале", tj: "Хӯрок дар толор" },
+  "Standard Projection": { ru: "Стандартная проекция", tj: "Проексияи стандартӣ" },
+  "Stereo": { ru: "Стерео", tj: "Стерео" },
+  "Premium Seats": { ru: "Премиум-кресла", tj: "Курсиҳои премиум" },
+  "Booking closed": { ru: "Продажа закрыта", tj: "Фурӯш баста" },
+  "Sound system upgrade": { ru: "Обновление звука", tj: "Навсозии садо" },
+};
+
+function translateWord(text: string, lang: Lang) {
+  return lang === "en" ? text : hallWords[text.trim()]?.[lang] ?? text.trim();
+}
+
+export function hallName(hall: { name: string }, lang: Lang) {
+  return translateWord(hall.name, lang);
+}
+
+export function hallFeatures(hall: { features?: string }, lang: Lang) {
+  return (hall.features ?? "").split("•").map((f) => translateWord(f, lang)).join(" • ");
+}
