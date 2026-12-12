@@ -1,11 +1,7 @@
 import { q, transaction } from './db.js';
 import { hashPassword, checkPassword, newToken, publicUser } from './auth.js';
 import { HttpError } from './http.js';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-
-export const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads';
 
 const HALL_STATUSES = ['normal', 'wip', 'luxury'];
 
@@ -293,14 +289,13 @@ export const routes = {
 
   'GET /sessions/:id': async ({ params }) => (await withDetails([await findOne('sessions', params.id, 'Session')]))[0],
 
-  // poster upload: { name, data (base64) } -> { url }
+  // poster upload: { name, data (base64) } -> { url }. Stored in PostgreSQL, so it survives redeploys.
   'POST /uploads': async ({ req, body }) => {
     await needAdmin(req);
     required(body, ['name', 'data']);
     const ext = (String(body.name).match(/\.(jpe?g|png|webp|gif)$/i)?.[1] ?? 'jpg').toLowerCase();
     const name = `${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
-    await mkdir(UPLOADS, { recursive: true });
-    await writeFile(join(UPLOADS, name), Buffer.from(String(body.data), 'base64'));
+    await q('INSERT INTO uploads (name, data) VALUES ($1, $2)', [name, Buffer.from(String(body.data), 'base64')]);
     return { url: `/uploads/${name}` };
   },
 

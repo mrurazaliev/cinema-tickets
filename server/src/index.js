@@ -1,12 +1,13 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, basename } from 'node:path';
-import { routes, UPLOADS } from './routes.js';
-import { setupDb } from './db.js';
+import { routes } from './routes.js';
+import { setupDb, q } from './db.js';
 import { HttpError, readBody, send, matchPath } from './http.js';
 
 const port = Number(process.env.PORT ?? 4000);
-const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
+// one or more site addresses, comma separated: "https://kino.vercel.app,http://localhost:3000"
+const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').map((o) => o.trim().replace(/\/$/, ''));
 
 const table = Object.entries(routes).map(([key, handler]) => {
   const [method, pattern] = key.split(' ');
@@ -17,7 +18,9 @@ const table = Object.entries(routes).map(([key, handler]) => {
 table.sort((a, b) => a.pattern.includes(':') - b.pattern.includes(':'));
 
 const server = createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', webOrigin);
+  const origin = req.headers.origin;
+  res.setHeader('Access-Control-Allow-Origin', origin && webOrigins.includes(origin) ? origin : webOrigins[0]);
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.end();
@@ -25,10 +28,15 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname.replace(/\/$/, '') || '/';
 
-  // uploaded posters
+  // health check for the host
+  if (req.method === 'GET' && path === '/health') return send(res, 200, { ok: true });
+
+  // uploaded posters: from the database, or the old uploads/ folder for posters added before that
   if (req.method === 'GET' && path.startsWith('/uploads/')) {
     try {
-      const file = await readFile(join(UPLOADS, basename(path)));
+      const name = basename(path);
+      const [row] = await q('SELECT data FROM uploads WHERE name = $1', [name]);
+      const file = row ? row.data : await readFile(join('uploads', name));
       const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' });
       return res.end(file);
