@@ -8,7 +8,7 @@ let queue = Promise.resolve();
 
 export async function loadDb() {
   try {
-    return JSON.parse(await readFile(file, 'utf8'));
+    return withDefaults(JSON.parse(await readFile(file, 'utf8')));
   } catch (error) {
     if (error.code === 'ENOENT') {
       const db = seedData();
@@ -17,6 +17,17 @@ export async function loadDb() {
     }
     throw error;
   }
+}
+
+// A db.json made by an older version misses newer fields: fill them in so pages don't crash.
+function withDefaults(db) {
+  db.users ??= [];
+  db.tokens ??= [];
+  db.movies = (db.movies ?? []).map((m) => ({ titleRu: '', descriptionRu: '', director: '', cast: '', ...m }));
+  db.halls = (db.halls ?? []).map((h) => ({ features: '', ...h }));
+  db.sessions = (db.sessions ?? []).map((s) => ({ format: '2D', subtitles: false, ...s }));
+  db.bookings = (db.bookings ?? []).map((b) => ({ status: 'active', ...b }));
+  return db;
 }
 
 export async function saveDb(db) {

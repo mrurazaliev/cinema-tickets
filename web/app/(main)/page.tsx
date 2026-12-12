@@ -39,7 +39,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   let list = bookable.filter((s) => day === "all" || dayKey(s.startsAt) === day);
   if (params.hall) list = list.filter((s) => s.hallId === Number(params.hall));
-  if (params.format) list = list.filter((s) => s.format.includes(params.format!));
+  if (params.format) list = list.filter((s) => (s.format ?? "2D").includes(params.format!));
   if (params.sort === "price") list = [...list].sort((a, b) => a.finalPrice - b.finalPrice);
   list = list.slice(0, 24);
 
@@ -101,7 +101,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           {list.map((s) => {
             const movie = s.movie!;
             const title = movieTitle(movie, lang);
-            const tag = s.hall?.status === "luxury" && !s.format.includes("IMAX") ? `VIP • ${t.hall} ${s.hallId}` : `${s.format} • ${t.hall} ${s.hallId}`;
+            const tag = s.hall?.status === "luxury" && !(s.format ?? "2D").includes("IMAX") ? `VIP • ${t.hall} ${s.hallId}` : `${s.format ?? "2D"} • ${t.hall} ${s.hallId}`;
             return (
               <div key={s.id} className="flex gap-4 rounded-xl border bg-card p-3 transition hover:border-foreground/20">
                 <Link href={`/movies/${movie.id}`} className="w-16 shrink-0">
