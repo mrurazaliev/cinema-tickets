@@ -10,6 +10,10 @@ export type Movie = {
   rating: number;
   poster: string;
   description: string;
+  titleRu: string;
+  descriptionRu: string;
+  director: string;
+  cast: string;
 };
 
 export type Hall = {
@@ -18,6 +22,7 @@ export type Hall = {
   rows: number;
   seatsPerRow: number;
   status: HallStatus;
+  features: string;
 };
 
 export type Session = {
@@ -26,9 +31,12 @@ export type Session = {
   hallId: number;
   startsAt: string;
   price: number;
+  format: string;
+  subtitles: boolean;
   movie: Movie | null;
   hall: Hall | null;
   finalPrice: number;
+  vipPrice: number;
   bookable: boolean;
   takenSeats: string[];
 };
@@ -46,6 +54,7 @@ export type Booking = {
   userId: number;
   seats: string[];
   total: number;
+  status?: "active" | "cancelled";
   createdAt: string;
   session: Session;
   user?: User;

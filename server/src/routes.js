@@ -1,6 +1,11 @@
 import { loadDb, updateDb, nextId } from './store.js';
 import { hashPassword, checkPassword, newToken, publicUser } from './auth.js';
 import { HttpError } from './http.js';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+export const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads';
 
 const HALL_STATUSES = ['normal', 'wip', 'luxury'];
 
@@ -18,19 +23,25 @@ function required(body, fields) {
   }
 }
 
-function seatPrice(session, hall) {
-  return hall.status === 'luxury' ? Math.round(session.price * 1.5) : session.price;
+// VIP seats: every seat in a luxury hall, plus the last 2 rows of a normal hall (halls with 6+ rows)
+export function isVipSeat(hall, row) {
+  return hall.status === 'luxury' || (hall.rows >= 6 && row > hall.rows - 2);
+}
+
+function seatPrice(session, hall, row = 1) {
+  return isVipSeat(hall, row) ? Math.round(session.price * 1.5) : session.price;
 }
 
 function withDetails(db, session) {
   const movie = db.movies.find((m) => m.id === session.movieId) ?? null;
   const hall = db.halls.find((h) => h.id === session.hallId) ?? null;
-  const takenSeats = db.bookings.filter((b) => b.sessionId === session.id).flatMap((b) => b.seats);
+  const takenSeats = db.bookings.filter((b) => b.sessionId === session.id && b.status !== 'cancelled').flatMap((b) => b.seats);
   return {
     ...session,
     movie,
     hall,
     finalPrice: hall ? seatPrice(session, hall) : session.price,
+    vipPrice: Math.round(session.price * 1.5),
     bookable: hall?.status !== 'wip' && new Date(session.startsAt) > new Date(),
     takenSeats,
   };
@@ -69,6 +80,10 @@ function cleanMovie(body) {
     rating: Number(body.rating) || 0,
     poster: String(body.poster ?? ''),
     description: String(body.description ?? ''),
+    titleRu: String(body.titleRu ?? ''),
+    descriptionRu: String(body.descriptionRu ?? ''),
+    director: String(body.director ?? ''),
+    cast: String(body.cast ?? ''),
   };
 }
 
@@ -80,6 +95,7 @@ function cleanHall(body) {
     rows: Math.max(1, Number(body.rows)),
     seatsPerRow: Math.max(1, Number(body.seatsPerRow)),
     status: body.status,
+    features: String(body.features ?? ''),
   };
 }
 
@@ -94,6 +110,8 @@ function cleanSession(db, body) {
     hallId: Number(body.hallId),
     startsAt: startsAt.toISOString(),
     price: Number(body.price),
+    format: String(body.format || '2D'),
+    subtitles: body.subtitles === true || body.subtitles === 'on' || body.subtitles === 'true',
   };
 }
 
@@ -198,6 +216,17 @@ export const routes = {
     return withDetails(db, findOr404(db.sessions, params.id, 'Session'));
   },
 
+  // poster upload: { name, data (base64) } -> { url }
+  'POST /uploads': async ({ req, body }) => {
+    await needAdmin(req);
+    required(body, ['name', 'data']);
+    const ext = (String(body.name).match(/\.(jpe?g|png|webp|gif)$/i)?.[1] ?? 'jpg').toLowerCase();
+    const name = `${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
+    await mkdir(UPLOADS, { recursive: true });
+    await writeFile(join(UPLOADS, name), Buffer.from(String(body.data), 'base64'));
+    return { url: `/uploads/${name}` };
+  },
+
   // bookings
   'POST /bookings': async ({ req, body }) => {
     const user = await needUser(req);
@@ -224,7 +253,8 @@ export const routes = {
         sessionId: session.id,
         userId: user.id,
         seats,
-        total: full.finalPrice * seats.length,
+        total: seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(String(seat).split('-')[0])), 0),
+        status: 'active',
         createdAt: new Date().toISOString(),
       };
       db.bookings.push(booking);
@@ -253,12 +283,17 @@ export const routes = {
       .reverse();
   },
 
+  // user: cancel (kept as "cancelled"), admin: delete for good
   'DELETE /bookings/:id': async ({ req, params }) => {
     const user = await needUser(req);
     return updateDb((db) => {
       const booking = findOr404(db.bookings, params.id, 'Booking');
-      if (user.role !== 'admin' && booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
-      db.bookings = db.bookings.filter((b) => b.id !== booking.id);
+      if (user.role === 'admin') {
+        db.bookings = db.bookings.filter((b) => b.id !== booking.id);
+        return { ok: true };
+      }
+      if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+      booking.status = 'cancelled';
       return { ok: true };
     });
   },

@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
-import { routes } from './routes.js';
+import { readFile } from 'node:fs/promises';
+import { join, basename } from 'node:path';
+import { routes, UPLOADS } from './routes.js';
 import { HttpError, readBody, send, matchPath } from './http.js';
 
 const port = Number(process.env.PORT ?? 4000);
@@ -21,6 +23,18 @@ const server = createServer(async (req, res) => {
 
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname.replace(/\/$/, '') || '/';
+
+  // uploaded posters
+  if (req.method === 'GET' && path.startsWith('/uploads/')) {
+    try {
+      const file = await readFile(join(UPLOADS, basename(path)));
+      const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' });
+      return res.end(file);
+    } catch {
+      return send(res, 404, { message: 'Not found' });
+    }
+  }
 
   try {
     for (const route of table) {

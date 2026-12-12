@@ -3,29 +3,30 @@
 /* shadcn/ui tokens, dark cinema palette */
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.13 0.005 285);
-  --foreground: oklch(0.96 0.003 85);
-  --card: oklch(0.18 0.006 285);
-  --card-foreground: oklch(0.96 0.003 85);
-  --popover: oklch(0.18 0.006 285);
-  --popover-foreground: oklch(0.96 0.003 85);
-  --primary: oklch(0.8 0.16 75);
-  --primary-foreground: oklch(0.18 0.02 60);
-  --secondary: oklch(0.24 0.006 285);
-  --secondary-foreground: oklch(0.96 0.003 85);
-  --muted: oklch(0.24 0.006 285);
-  --muted-foreground: oklch(0.68 0.01 285);
-  --accent: oklch(0.27 0.01 285);
-  --accent-foreground: oklch(0.96 0.003 85);
-  --destructive: oklch(0.64 0.21 25);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.8 0.16 75);
+  --background: #0a0a0d;
+  --foreground: #f4f4f5;
+  --card: #141418;
+  --card-foreground: #f4f4f5;
+  --popover: #17171c;
+  --popover-foreground: #f4f4f5;
+  --primary: #e11d48;
+  --primary-foreground: #ffffff;
+  --secondary: #1d1d23;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1d1d23;
+  --muted-foreground: #9a9aa5;
+  --accent: #22222a;
+  --accent-foreground: #f4f4f5;
+  --destructive: #f43f5e;
+  --gold: #f59e0b;
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 10%);
+  --ring: #e11d48;
 }
 
 @theme inline {
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display-face), var(--font-body), serif;
+  --font-display: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -48,6 +49,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-gold: var(--gold);
 }
 
 @layer base {
@@ -56,7 +58,9 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    background-image: radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.8 0.16 75 / 8%), transparent);
+    background-image:
+      radial-gradient(ellipse 60% 40% at 0% 100%, rgb(225 29 72 / 10%), transparent),
+      radial-gradient(ellipse 50% 40% at 100% 0%, rgb(225 29 72 / 6%), transparent);
     background-attachment: fixed;
   }
   input[type="datetime-local"] {

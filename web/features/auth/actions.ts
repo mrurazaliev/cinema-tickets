@@ -27,6 +27,10 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
 }
 
 export async function register(_: FormState, formData: FormData): Promise<FormState> {
+  if (formData.get("password") !== formData.get("confirm")) {
+    const { getT } = await import("@/shared/lib/i18n/server");
+    return { error: (await getT()).passwordsDiffer };
+  }
   try {
     const data = await api<AuthResponse>("/auth/register", {
       method: "POST",
