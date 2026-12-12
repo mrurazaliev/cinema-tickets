@@ -1,0 +1,64 @@
+-- Tables for the cinema app. Safe to run again: it only creates what is missing.
+
+CREATE TABLE IF NOT EXISTS users (
+  id       serial PRIMARY KEY,
+  name     text NOT NULL,
+  email    text NOT NULL UNIQUE,
+  role     text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+  password text NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tokens (
+  token   text PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES users ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS movies (
+  id             serial PRIMARY KEY,
+  title          text NOT NULL,
+  title_ru       text NOT NULL DEFAULT '',
+  genre          text NOT NULL DEFAULT '',
+  year           integer NOT NULL,
+  duration       integer NOT NULL,
+  age_limit      text NOT NULL DEFAULT '0+',
+  rating         double precision NOT NULL DEFAULT 0,
+  poster         text NOT NULL DEFAULT '',
+  description    text NOT NULL DEFAULT '',
+  description_ru text NOT NULL DEFAULT '',
+  director       text NOT NULL DEFAULT '',
+  cast_list      text NOT NULL DEFAULT '',
+  tmdb_id        integer
+);
+
+CREATE TABLE IF NOT EXISTS halls (
+  id            serial PRIMARY KEY,
+  name          text NOT NULL,
+  rows          integer NOT NULL CHECK (rows > 0),
+  seats_per_row integer NOT NULL CHECK (seats_per_row > 0),
+  status        text NOT NULL CHECK (status IN ('normal', 'wip', 'luxury')),
+  features      text NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id        serial PRIMARY KEY,
+  movie_id  integer NOT NULL REFERENCES movies ON DELETE CASCADE,
+  hall_id   integer NOT NULL REFERENCES halls ON DELETE CASCADE,
+  starts_at timestamptz NOT NULL,
+  price     integer NOT NULL,
+  format    text NOT NULL DEFAULT '2D',
+  subtitles boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id         serial PRIMARY KEY,
+  session_id integer NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  user_id    integer NOT NULL REFERENCES users ON DELETE CASCADE,
+  seats      text[] NOT NULL,
+  total      integer NOT NULL,
+  status     text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS sessions_starts_at ON sessions (starts_at);
+CREATE INDEX IF NOT EXISTS bookings_session ON bookings (session_id);
+CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);

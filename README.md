@@ -4,10 +4,19 @@ Cinema ticket sales: Next.js (web) + plain Node.js API (server, no Express).
 
 ## Run
 
+Needs Node.js 20.6+ and PostgreSQL 14+.
+
 ```bash
-# 1. API on :4000 (data is kept in server/data/db.json, created with sample data on first start)
+# 0. PostgreSQL: check it runs, then create the database
+psql -U postgres -c "select version();"
+createdb -U postgres cinema
+
+# 1. API on :4000
 cd server
-npm run dev          # npm run seed resets the data
+cp .env.example .env   # set DATABASE_URL to your postgres user/password
+npm install
+npm run dev            # creates the tables and sample data on first start
+npm run seed           # (any time) drops all tables and fills them again
 
 # 2. Web on :3000
 cd web
@@ -24,7 +33,9 @@ Test accounts: `admin@cinema.tj / admin123` (admin panel), `user@cinema.tj / use
 server/src
   index.js      node:http server + router
   routes.js     auth, movies, halls, sessions, bookings
-  store.js      JSON file store (swap for PostgreSQL later)
+  db.js         PostgreSQL pool (pg), transactions, table setup + sample data
+  schema.sql    tables: users, tokens, movies, halls, sessions, bookings
+  seed-data.js  sample movies, halls, showtimes, bookings
   auth.js       password hash + tokens
 web/
   app/          pages (Server Components): /, /movies/[id], /sessions/[id], /halls, /halls/[id],
@@ -42,6 +53,8 @@ Tip: `npm run dev` compiles each page the first time you open it, so the first c
 ## Data
 
 Movies are real films with info and posters from [TMDB](https://www.themoviedb.org) (posters load from image.tmdb.org). `npm run seed` in `server/` resets the data: 9 movies, 6 halls, 5 days of showtimes and some sold seats.
+
+Data is stored in PostgreSQL (`DATABASE_URL` in `server/.env`, plain SQL with the `pg` package). Deleting a movie or hall also deletes its showtimes and their bookings. Booking a seat locks the showtime row (`SELECT ... FOR UPDATE`), so two people can't buy the same seat at once.
 
 Pricing: base price per showtime; VIP seats cost ×1.5. In a `luxury` hall every seat is VIP, in a `normal` hall the last 2 rows are VIP. `wip` halls can't be booked.
 
