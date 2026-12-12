@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, basename } from 'node:path';
 import { routes, UPLOADS } from './routes.js';
+import { setupDb } from './db.js';
 import { HttpError, readBody, send, matchPath } from './http.js';
 
 const port = Number(process.env.PORT ?? 4000);
@@ -53,5 +54,14 @@ const server = createServer(async (req, res) => {
     send(res, 500, { message: 'Server error' });
   }
 });
+
+// create tables (and sample data on an empty database) before taking requests
+try {
+  await setupDb();
+} catch (error) {
+  console.error(`Can't use PostgreSQL (${error.message}).`);
+  console.error('Check that PostgreSQL is running and DATABASE_URL in server/.env is right. See README.md.');
+  process.exit(1);
+}
 
 server.listen(port, () => console.log(`API on http://localhost:${port}`));

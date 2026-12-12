@@ -1,4 +1,4 @@
-import { loadDb, updateDb, nextId } from './store.js';
+import { q, transaction } from './db.js';
 import { hashPassword, checkPassword, newToken, publicUser } from './auth.js';
 import { HttpError } from './http.js';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -9,10 +9,22 @@ export const UPLOADS = process.env.UPLOADS_DIR ?? 'uploads';
 
 const HALL_STATUSES = ['normal', 'wip', 'luxury'];
 
+// columns as the web app expects them (camelCase)
+const MOVIE = `id, title, title_ru AS "titleRu", genre, year, duration, age_limit AS "ageLimit", rating, poster,
+  description, description_ru AS "descriptionRu", director, cast_list AS "cast", tmdb_id AS "tmdbId"`;
+const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
+const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
+const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, created_at AS "createdAt"`;
+
 // ---------- helpers ----------
 
-function findOr404(list, id, name) {
-  const item = list.find((x) => x.id === Number(id));
+function toId(id) {
+  const n = Number(id);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+async function findOne(table, id, name, db) {
+  const [item] = await q(`SELECT ${tables[table].select} FROM ${table} WHERE id = $1`, [toId(id)], db);
   if (!item) throw new HttpError(404, `${name} not found`);
   return item;
 }
@@ -32,33 +44,55 @@ function seatPrice(session, hall, row = 1) {
   return isVipSeat(hall, row) ? Math.round(session.price * 1.5) : session.price;
 }
 
-function withDetails(db, session) {
-  const movie = db.movies.find((m) => m.id === session.movieId) ?? null;
-  const hall = db.halls.find((h) => h.id === session.hallId) ?? null;
-  const takenSeats = db.bookings.filter((b) => b.sessionId === session.id && b.status !== 'cancelled').flatMap((b) => b.seats);
-  return {
-    ...session,
-    movie,
-    hall,
-    finalPrice: hall ? seatPrice(session, hall) : session.price,
-    vipPrice: Math.round(session.price * 1.5),
-    bookable: hall?.status !== 'wip' && new Date(session.startsAt) > new Date(),
-    takenSeats,
-  };
+// adds movie, hall, prices and taken seats to each session (3 queries for the whole list)
+async function withDetails(sessions, db) {
+  if (!sessions.length) return [];
+  const ids = sessions.map((s) => s.id);
+  const movies = await q(`SELECT ${MOVIE} FROM movies WHERE id = ANY($1)`, [sessions.map((s) => s.movieId)], db);
+  const halls = await q(`SELECT ${HALL} FROM halls WHERE id = ANY($1)`, [sessions.map((s) => s.hallId)], db);
+  const taken = await q(
+    `SELECT session_id AS "sessionId", array_agg(seat) AS seats
+     FROM bookings, unnest(seats) AS seat
+     WHERE session_id = ANY($1) AND status <> 'cancelled'
+     GROUP BY session_id`,
+    [ids], db,
+  );
+
+  return sessions.map((session) => {
+    const movie = movies.find((m) => m.id === session.movieId) ?? null;
+    const hall = halls.find((h) => h.id === session.hallId) ?? null;
+    return {
+      ...session,
+      movie,
+      hall,
+      finalPrice: hall ? seatPrice(session, hall) : session.price,
+      vipPrice: Math.round(session.price * 1.5),
+      bookable: hall?.status !== 'wip' && new Date(session.startsAt) > new Date(),
+      takenSeats: taken.find((t) => t.sessionId === session.id)?.seats ?? [],
+    };
+  });
 }
 
-async function currentUser(req, db) {
-  const header = req.headers.authorization ?? '';
-  const token = header.replace('Bearer ', '');
-  if (!token) return null;
-  const saved = db.tokens.find((t) => t.token === token);
-  if (!saved) return null;
-  return db.users.find((u) => u.id === saved.userId) ?? null;
+// adds full session (and user, for admins) to each booking
+async function withSession(bookings, { users = false } = {}) {
+  const sessions = await withDetails(await q(`SELECT ${SESSION} FROM sessions WHERE id = ANY($1)`, [bookings.map((b) => b.sessionId)]));
+  const people = users ? await q('SELECT id, name, email, role FROM users WHERE id = ANY($1)', [bookings.map((b) => b.userId)]) : [];
+  return bookings.map((b) => ({
+    ...b,
+    ...(users && { user: people.find((u) => u.id === b.userId) ?? { id: 0, name: '—', email: '', role: 'user' } }),
+    session: sessions.find((s) => s.id === b.sessionId),
+  }));
+}
+
+function tokenOf(req) {
+  return (req.headers.authorization ?? '').replace('Bearer ', '');
 }
 
 async function needUser(req) {
-  const db = await loadDb();
-  const user = await currentUser(req, db);
+  const token = tokenOf(req);
+  const [user] = token
+    ? await q('SELECT u.id, u.name, u.email, u.role FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1', [token])
+    : [];
   if (!user) throw new HttpError(401, 'Login required');
   return user;
 }
@@ -69,6 +103,12 @@ async function needAdmin(req) {
   return user;
 }
 
+async function login(user) {
+  const token = newToken();
+  await q('INSERT INTO tokens (token, user_id) VALUES ($1, $2)', [token, user.id]);
+  return { token, user: publicUser(user) };
+}
+
 function cleanMovie(body) {
   required(body, ['title']);
   return {
@@ -76,14 +116,14 @@ function cleanMovie(body) {
     genre: String(body.genre ?? ''),
     year: Number(body.year) || new Date().getFullYear(),
     duration: Number(body.duration) || 90,
-    ageLimit: String(body.ageLimit ?? '0+'),
+    age_limit: String(body.ageLimit ?? '0+'),
     rating: Number(body.rating) || 0,
     poster: String(body.poster ?? ''),
     description: String(body.description ?? ''),
-    titleRu: String(body.titleRu ?? ''),
-    descriptionRu: String(body.descriptionRu ?? ''),
+    title_ru: String(body.titleRu ?? ''),
+    description_ru: String(body.descriptionRu ?? ''),
     director: String(body.director ?? ''),
-    cast: String(body.cast ?? ''),
+    cast_list: String(body.cast ?? ''),
   };
 }
 
@@ -92,63 +132,69 @@ function cleanHall(body) {
   if (!HALL_STATUSES.includes(body.status)) throw new HttpError(400, 'Status must be normal, wip or luxury');
   return {
     name: String(body.name),
-    rows: Math.max(1, Number(body.rows)),
-    seatsPerRow: Math.max(1, Number(body.seatsPerRow)),
+    rows: Math.max(1, Number(body.rows) || 1),
+    seats_per_row: Math.max(1, Number(body.seatsPerRow) || 1),
     status: body.status,
     features: String(body.features ?? ''),
   };
 }
 
-function cleanSession(db, body) {
+async function cleanSession(body) {
   required(body, ['movieId', 'hallId', 'startsAt', 'price']);
-  findOr404(db.movies, body.movieId, 'Movie');
-  findOr404(db.halls, body.hallId, 'Hall');
+  await findOne('movies', body.movieId, 'Movie');
+  await findOne('halls', body.hallId, 'Hall');
   const startsAt = new Date(body.startsAt);
   if (isNaN(startsAt)) throw new HttpError(400, 'Wrong date');
   return {
-    movieId: Number(body.movieId),
-    hallId: Number(body.hallId),
-    startsAt: startsAt.toISOString(),
-    price: Number(body.price),
+    movie_id: Number(body.movieId),
+    hall_id: Number(body.hallId),
+    starts_at: startsAt.toISOString(),
+    price: Math.round(Number(body.price)) || 0,
     format: String(body.format || '2D'),
     subtitles: body.subtitles === true || body.subtitles === 'on' || body.subtitles === 'true',
   };
 }
 
-// CRUD for one table: list, get one, create, update, delete (write = admin only)
-function crud(table, name, clean) {
+const tables = {
+  movies: { name: 'Movie', select: MOVIE, clean: cleanMovie },
+  halls: { name: 'Hall', select: HALL, clean: cleanHall },
+  sessions: { name: 'Session', select: SESSION, clean: cleanSession },
+  bookings: { name: 'Booking', select: BOOKING },
+};
+
+// CRUD for one table: list, get one, create, update, delete (write = admin only).
+// Deleting a movie or hall also deletes its sessions and their bookings (ON DELETE CASCADE).
+function crud(table) {
+  const { name, select, clean } = tables[table];
   return {
-    [`GET /${table}`]: async () => (await loadDb())[table],
-    [`GET /${table}/:id`]: async ({ params }) => findOr404((await loadDb())[table], params.id, name),
+    [`GET /${table}`]: () => q(`SELECT ${select} FROM ${table} ORDER BY id`),
+    [`GET /${table}/:id`]: ({ params }) => findOne(table, params.id, name),
     [`POST /${table}`]: async ({ req, body }) => {
       await needAdmin(req);
-      return updateDb((db) => {
-        const item = { id: nextId(db[table]), ...clean(body, db) };
-        db[table].push(item);
-        return item;
-      });
+      const item = await clean(body);
+      const columns = Object.keys(item);
+      const [row] = await q(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING ${select}`,
+        Object.values(item),
+      );
+      return row;
     },
     [`PUT /${table}/:id`]: async ({ req, params, body }) => {
       await needAdmin(req);
-      return updateDb((db) => {
-        const item = findOr404(db[table], params.id, name);
-        Object.assign(item, clean(body, db));
-        return item;
-      });
+      const item = await clean(body);
+      const columns = Object.keys(item);
+      const [row] = await q(
+        `UPDATE ${table} SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${columns.length + 1} RETURNING ${select}`,
+        [...Object.values(item), toId(params.id)],
+      );
+      if (!row) throw new HttpError(404, `${name} not found`);
+      return row;
     },
     [`DELETE /${table}/:id`]: async ({ req, params }) => {
       await needAdmin(req);
-      return updateDb((db) => {
-        const item = findOr404(db[table], params.id, name);
-        db[table] = db[table].filter((x) => x.id !== item.id);
-        if (table === 'movies') db.sessions = db.sessions.filter((s) => s.movieId !== item.id);
-        if (table === 'halls') db.sessions = db.sessions.filter((s) => s.hallId !== item.id);
-        if (table !== 'bookings') {
-          const ids = new Set(db.sessions.map((s) => s.id));
-          db.bookings = db.bookings.filter((b) => ids.has(b.sessionId));
-        }
-        return { ok: true };
-      });
+      const [row] = await q(`DELETE FROM ${table} WHERE id = $1 RETURNING id`, [toId(params.id)]);
+      if (!row) throw new HttpError(404, `${name} not found`);
+      return { ok: true };
     },
   };
 }
@@ -160,61 +206,52 @@ export const routes = {
   'POST /auth/register': async ({ body }) => {
     required(body, ['name', 'email', 'password']);
     if (String(body.password).length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
-    return updateDb((db) => {
-      const email = String(body.email).toLowerCase().trim();
-      if (db.users.some((u) => u.email === email)) throw new HttpError(400, 'Email already registered');
-      const user = { id: nextId(db.users), name: String(body.name), email, role: 'user', password: hashPassword(body.password) };
-      db.users.push(user);
-      const token = newToken();
-      db.tokens.push({ token, userId: user.id });
-      return { token, user: publicUser(user) };
-    });
+    const email = String(body.email).toLowerCase().trim();
+    const [user] = await q(
+      `INSERT INTO users (name, email, role, password) VALUES ($1, $2, 'user', $3)
+       ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role`,
+      [String(body.name), email, hashPassword(String(body.password))],
+    );
+    if (!user) throw new HttpError(400, 'Email already registered');
+    return login(user);
   },
 
   'POST /auth/login': async ({ body }) => {
     required(body, ['email', 'password']);
-    const user = (await loadDb()).users.find((u) => u.email === String(body.email).toLowerCase().trim());
+    const [user] = await q('SELECT * FROM users WHERE email = $1', [String(body.email).toLowerCase().trim()]);
     if (!user || !(await checkPassword(String(body.password), user.password))) {
       throw new HttpError(401, 'Wrong email or password');
     }
-    return updateDb((db) => {
-      const token = newToken();
-      db.tokens.push({ token, userId: user.id });
-      return { token, user: publicUser(user) };
-    });
+    return login(user);
   },
 
-  'GET /auth/me': async ({ req }) => publicUser(await needUser(req)),
+  'GET /auth/me': async ({ req }) => needUser(req),
 
   'POST /auth/logout': async ({ req }) => {
-    const token = (req.headers.authorization ?? '').replace('Bearer ', '');
-    return updateDb((db) => {
-      db.tokens = db.tokens.filter((t) => t.token !== token);
-      return { ok: true };
-    });
+    await q('DELETE FROM tokens WHERE token = $1', [tokenOf(req)]);
+    return { ok: true };
   },
 
-  // movies + halls (CRUD)
-  ...crud('movies', 'Movie', cleanMovie),
-  ...crud('halls', 'Hall', cleanHall),
-  ...crud('sessions', 'Session', (body, db) => cleanSession(db, body)),
+  // movies + halls + sessions (CRUD)
+  ...crud('movies'),
+  ...crud('halls'),
+  ...crud('sessions'),
 
   // sessions with movie + hall + taken seats (overrides plain GET from crud)
   'GET /sessions': async ({ query }) => {
-    const db = await loadDb();
-    let list = db.sessions;
-    if (query.movieId) list = list.filter((s) => s.movieId === Number(query.movieId));
-    if (query.hallId) list = list.filter((s) => s.hallId === Number(query.hallId));
-    if (query.upcoming) list = list.filter((s) => new Date(s.startsAt) > new Date());
-    return list
-      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-      .map((s) => withDetails(db, s));
+    const where = [];
+    const params = [];
+    if (query.movieId) where.push(`movie_id = $${params.push(toId(query.movieId))}`);
+    if (query.hallId) where.push(`hall_id = $${params.push(toId(query.hallId))}`);
+    if (query.upcoming) where.push('starts_at > now()');
+    const sessions = await q(
+      `SELECT ${SESSION} FROM sessions ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`,
+      params,
+    );
+    return withDetails(sessions);
   },
 
-  'GET /sessions/:id': async ({ params }) => {
-    const db = await loadDb();
-    return withDetails(db, findOr404(db.sessions, params.id, 'Session'));
-  },
+  'GET /sessions/:id': async ({ params }) => (await withDetails([await findOne('sessions', params.id, 'Session')]))[0],
 
   // poster upload: { name, data (base64) } -> { url }
   'POST /uploads': async ({ req, body }) => {
@@ -231,70 +268,54 @@ export const routes = {
   'POST /bookings': async ({ req, body }) => {
     const user = await needUser(req);
     required(body, ['sessionId', 'seats']);
-    const seats = [...new Set(body.seats)];
-    if (!Array.isArray(body.seats) || seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
+    if (!Array.isArray(body.seats) || body.seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
+    const seats = [...new Set(body.seats.map(String))];
 
-    return updateDb((db) => {
-      const session = findOr404(db.sessions, body.sessionId, 'Session');
-      const full = withDetails(db, session);
+    return transaction(async (db) => {
+      // FOR UPDATE locks the session row, so two people can't book the same seat at the same moment
+      const [session] = await q(`SELECT ${SESSION} FROM sessions WHERE id = $1 FOR UPDATE`, [toId(body.sessionId)], db);
+      if (!session) throw new HttpError(404, 'Session not found');
+      const [full] = await withDetails([session], db);
       if (full.hall.status === 'wip') throw new HttpError(400, 'Hall is closed for repair');
       if (!full.bookable) throw new HttpError(400, 'Session already started');
 
       for (const seat of seats) {
-        const [row, num] = String(seat).split('-').map(Number);
+        const [row, num] = seat.split('-').map(Number);
         if (!(row >= 1 && row <= full.hall.rows && num >= 1 && num <= full.hall.seatsPerRow)) {
           throw new HttpError(400, `Seat ${seat} does not exist`);
         }
         if (full.takenSeats.includes(seat)) throw new HttpError(409, `Seat ${seat} is already taken`);
       }
 
-      const booking = {
-        id: nextId(db.bookings),
-        sessionId: session.id,
-        userId: user.id,
-        seats,
-        total: seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(String(seat).split('-')[0])), 0),
-        status: 'active',
-        createdAt: new Date().toISOString(),
-      };
-      db.bookings.push(booking);
+      const total = seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(seat.split('-')[0])), 0);
+      const [booking] = await q(
+        `INSERT INTO bookings (session_id, user_id, seats, total) VALUES ($1, $2, $3, $4) RETURNING ${BOOKING}`,
+        [session.id, user.id, seats, total], db,
+      );
       return booking;
     });
   },
 
   'GET /bookings/my': async ({ req }) => {
     const user = await needUser(req);
-    const db = await loadDb();
-    return db.bookings
-      .filter((b) => b.userId === user.id)
-      .map((b) => ({ ...b, session: withDetails(db, findOr404(db.sessions, b.sessionId, 'Session')) }))
-      .reverse();
+    return withSession(await q(`SELECT ${BOOKING} FROM bookings WHERE user_id = $1 ORDER BY id DESC`, [user.id]));
   },
 
   'GET /bookings': async ({ req }) => {
     await needAdmin(req);
-    const db = await loadDb();
-    return db.bookings
-      .map((b) => ({
-        ...b,
-        user: publicUser(db.users.find((u) => u.id === b.userId) ?? { id: 0, name: '—', email: '', role: 'user' }),
-        session: withDetails(db, findOr404(db.sessions, b.sessionId, 'Session')),
-      }))
-      .reverse();
+    return withSession(await q(`SELECT ${BOOKING} FROM bookings ORDER BY id DESC`), { users: true });
   },
 
   // user: cancel (kept as "cancelled"), admin: delete for good
   'DELETE /bookings/:id': async ({ req, params }) => {
     const user = await needUser(req);
-    return updateDb((db) => {
-      const booking = findOr404(db.bookings, params.id, 'Booking');
-      if (user.role === 'admin') {
-        db.bookings = db.bookings.filter((b) => b.id !== booking.id);
-        return { ok: true };
-      }
-      if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
-      booking.status = 'cancelled';
+    const booking = await findOne('bookings', params.id, 'Booking');
+    if (user.role === 'admin') {
+      await q('DELETE FROM bookings WHERE id = $1', [booking.id]);
       return { ok: true };
-    });
+    }
+    if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+    await q(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [booking.id]);
+    return { ok: true };
   },
 };
