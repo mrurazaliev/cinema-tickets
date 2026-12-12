@@ -37,10 +37,13 @@ export function TrailerButton({ videoId, title, t }: { videoId: string; title: s
               </button>
             </div>
             <div className="aspect-video overflow-hidden rounded-xl border bg-black shadow-2xl">
+              {/* YouTube refuses to play embeds that don't say which site they're on (error 153),
+                  so send the page origin both as a param and as the referrer */}
               <iframe
-                src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`}
+                src={`https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1&origin=${encodeURIComponent(window.location.origin)}`}
                 title={title}
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                 allowFullScreen
                 className="size-full"
               />
