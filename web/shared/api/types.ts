@@ -14,6 +14,7 @@ export type Movie = {
   descriptionRu: string;
   director: string;
   cast: string;
+  trailer?: string;
 };
 
 export type Hall = {

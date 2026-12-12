@@ -59,6 +59,7 @@ function movieBody(formData: FormData, poster: unknown) {
     descriptionRu: get("descriptionRu"),
     director: get("director"),
     cast: get("cast"),
+    trailer: get("trailer"),
   };
 }
 

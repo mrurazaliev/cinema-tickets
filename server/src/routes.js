@@ -11,7 +11,7 @@ const HALL_STATUSES = ['normal', 'wip', 'luxury'];
 
 // columns as the web app expects them (camelCase)
 const MOVIE = `id, title, title_ru AS "titleRu", genre, year, duration, age_limit AS "ageLimit", rating, poster,
-  description, description_ru AS "descriptionRu", director, cast_list AS "cast", tmdb_id AS "tmdbId"`;
+  description, description_ru AS "descriptionRu", director, cast_list AS "cast", tmdb_id AS "tmdbId", trailer`;
 const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
 const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
 const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, created_at AS "createdAt"`;
@@ -109,6 +109,15 @@ async function login(user) {
   return { token, user: publicUser(user) };
 }
 
+// "https://www.youtube.com/watch?v=abc123DEF45", "youtu.be/abc123DEF45" or just "abc123DEF45" -> "abc123DEF45"
+function youtubeId(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  const id = text.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)?.[1] ?? text;
+  if (!/^[\w-]{11}$/.test(id)) throw new HttpError(400, 'Trailer must be a YouTube link');
+  return id;
+}
+
 function cleanMovie(body) {
   required(body, ['title']);
   return {
@@ -124,6 +133,7 @@ function cleanMovie(body) {
     description_ru: String(body.descriptionRu ?? ''),
     director: String(body.director ?? ''),
     cast_list: String(body.cast ?? ''),
+    trailer: youtubeId(body.trailer),
   };
 }
 

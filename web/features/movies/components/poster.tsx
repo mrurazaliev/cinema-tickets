@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { Movie } from "@/shared/api/types";
 import { cn } from "@/shared/lib/utils";
 
@@ -8,10 +11,11 @@ const colors = [
   "from-emerald-700 via-teal-950 to-zinc-950",
 ];
 
-// Poster photo, or a dark gradient card with the title when the movie has no poster
+// Poster photo, or a dark gradient card with the title when the movie has no poster (or it fails to load)
 export function Poster({ movie, className, title }: { movie: Movie; className?: string; title?: string }) {
-  if (movie.poster) {
-    return <img src={movie.poster} alt={title ?? movie.title} loading="lazy" className={cn("aspect-[2/3] w-full rounded-lg bg-card object-cover", className)} />;
+  const [failed, setFailed] = useState(false);
+  if (movie.poster && !failed) {
+    return <img src={movie.poster} alt={title ?? movie.title} loading="lazy" onError={() => setFailed(true)} className={cn("aspect-[2/3] w-full rounded-lg bg-card object-cover", className)} />;
   }
 
   return (

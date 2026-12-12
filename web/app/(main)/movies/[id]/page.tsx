@@ -4,8 +4,9 @@ import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { dayKey, formatDuration, formatTime, movieDescription, movieTitle, TIME_ZONE } from "@/shared/lib/format";
-import { Poster } from "@/features/movies";
+import { Poster, TrailerButton } from "@/features/movies";
 import { ShareButton } from "@/shared/ui/share-button";
+
 import { buttonVariants } from "@/shared/ui/button";
 import { ArrowRight, CheckIcon, StarIcon } from "@/shared/ui/icons";
 import type { Movie, Session } from "@/shared/api/types";
@@ -86,6 +87,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
                     <CheckIcon className="size-4" /> {t.bookingOpen}
                   </a>
                 )}
+                {movie.trailer && <TrailerButton videoId={movie.trailer} title={title} t={t} />}
                 <ShareButton label={t.shareTicket.split(" ")[0]} />
               </div>
             </div>

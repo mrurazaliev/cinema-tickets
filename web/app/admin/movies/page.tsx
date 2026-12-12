@@ -139,6 +139,7 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
               </Field>
               <Field label={t.director}><input name="director" defaultValue={current.director} className={input} /></Field>
               <Field label={t.cast} className="col-span-2"><input name="cast" defaultValue={current.cast} className={input} /></Field>
+              <Field label={t.trailerLink} className="col-span-2"><input name="trailer" defaultValue={current.trailer ? `https://www.youtube.com/watch?v=${current.trailer}` : ""} placeholder="https://www.youtube.com/watch?v=..." className={input} /></Field>
               <PosterField t={t} value={current.poster} />
               <Field label={t.description} className="col-span-2"><textarea name="description" rows={2} defaultValue={current.description} className={`${input} h-auto py-2`} /></Field>
               <Field label={t.descriptionRu} className="col-span-2"><textarea name="descriptionRu" rows={2} defaultValue={current.descriptionRu} className={`${input} h-auto py-2`} /></Field>
