@@ -3,6 +3,23 @@ import { hashPassword } from './auth.js';
 // Real movies. Info and posters from TMDB (https://www.themoviedb.org), poster images served by TMDB.
 const tmdb = (path) => `https://image.tmdb.org/t/p/w500/${path}`;
 
+// ru/tj names for the genres used below (admins can edit them later)
+export const genreNames = {
+  'Sci-Fi': { ru: 'Фантастика', tj: 'Фантастика' },
+  Adventure: { ru: 'Приключения', tj: 'Саргузашт' },
+  Action: { ru: 'Боевик', tj: 'Амалиётӣ' },
+  Drama: { ru: 'Драма', tj: 'Драма' },
+  Animation: { ru: 'Мультфильм', tj: 'Мултфилм' },
+  Crime: { ru: 'Криминал', tj: 'Ҷиноӣ' },
+  Mystery: { ru: 'Детектив', tj: 'Детектив' },
+  History: { ru: 'История', tj: 'Таърихӣ' },
+  Fantasy: { ru: 'Фэнтези', tj: 'Фэнтези' },
+  Comedy: { ru: 'Комедия', tj: 'Мазҳака' },
+  Family: { ru: 'Семейный', tj: 'Оилавӣ' },
+  Musical: { ru: 'Мюзикл', tj: 'Мюзикл' },
+  Thriller: { ru: 'Триллер', tj: 'Триллер' },
+};
+
 const movies = [
   {
     id: 1, tmdbId: 693134, trailer: '_YUzQa_1RCE', title: 'Dune: Part Two', titleRu: 'Дюна: Часть вторая', genre: 'Sci-Fi • Adventure',

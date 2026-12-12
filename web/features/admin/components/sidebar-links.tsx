@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BuildingIcon, ClockIcon, FilmIcon, TicketIcon, ChevronLeft } from "@/shared/ui/icons";
+import { BuildingIcon, ClockIcon, FilmIcon, TicketIcon, ChevronLeft, StarIcon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
 
-type Labels = { movies: string; halls: string; sessions: string; bookings: string; site: string };
+type Labels = { movies: string; genres: string; halls: string; sessions: string; bookings: string; site: string };
 
 export function SidebarLinks({ labels }: { labels: Labels }) {
   const path = usePathname();
   const items = [
     { href: "/admin/movies", label: labels.movies, icon: FilmIcon },
+    { href: "/admin/genres", label: labels.genres, icon: StarIcon },
     { href: "/admin/halls", label: labels.halls, icon: BuildingIcon },
     { href: "/admin/sessions", label: labels.sessions, icon: ClockIcon },
     { href: "/admin/bookings", label: labels.bookings, icon: TicketIcon },

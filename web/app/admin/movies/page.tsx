@@ -7,12 +7,30 @@ import { ErrorBox, Field, Modal, ModalFooter, PageHeader, Pagination, RowActions
 import { Poster } from "@/features/movies";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { UploadIcon } from "@/shared/ui/icons";
-import type { Hall, Movie, Session } from "@/shared/api/types";
+import type { Genre, Hall, Movie, Session } from "@/shared/api/types";
+import Link from "next/link";
+import { cn } from "@/shared/lib/utils";
+import { genreLabel } from "@/shared/lib/format";
 
 const AGES = ["0+", "6+", "12+", "16+", "18+"];
 const PAGE = 6;
 
-type Props = { searchParams: Promise<{ edit?: string; modal?: string; error?: string; q?: string; page?: string }> };
+type Props = { searchParams: Promise<{ edit?: string; modal?: string; error?: string; q?: string; page?: string; genre?: string }> };
+
+// checkboxes for the movie's genres (sent as genreIds)
+function GenreField({ t, genres, lang, value = [] }: { t: Dict; genres: Genre[]; lang: "ru" | "tj" | "en"; value?: number[] }) {
+  return (
+    <Field label={t.genre} className="col-span-2">
+      <div className="flex flex-wrap gap-2">
+        {genres.map((g) => (
+          <label key={g.id} className="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs has-[:checked]:border-primary has-[:checked]:bg-primary/10">
+            <input type="checkbox" name="genreIds" value={g.id} defaultChecked={value.includes(g.id)} className="accent-primary" /> {genreLabel(g, lang)}
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}
 
 function PosterField({ t, value }: { t: Dict; value?: string }) {
   return (
@@ -27,12 +45,16 @@ function PosterField({ t, value }: { t: Dict; value?: string }) {
 }
 
 export default async function AdminMoviesPage({ searchParams }: Props) {
-  const { edit, modal, error, q, page: pageParam } = await searchParams;
+  const { edit, modal, error, q, page: pageParam, genre } = await searchParams;
   const lang = await getLang();
   const t = dict[lang];
-  const [movies, sessions, halls] = await Promise.all([api<Movie[]>("/movies"), api<Session[]>("/sessions?upcoming=1"), api<Hall[]>("/halls")]);
+  const [movies, sessions, halls, genres] = await Promise.all([api<Movie[]>("/movies"), api<Session[]>("/sessions?upcoming=1"), api<Hall[]>("/halls"), api<Genre[]>("/genres")]);
 
-  const filtered = movies.filter((m) => !q || `${m.title} ${m.titleRu} ${m.genre}`.toLowerCase().includes(q.toLowerCase()));
+  const filtered = movies.filter(
+    (m) =>
+      (!q || `${m.title} ${m.titleRu} ${m.genre} ${m.description} ${m.descriptionRu} ${m.director} ${m.cast}`.toLowerCase().includes(q.toLowerCase())) &&
+      (!genre || (m.genreIds ?? []).includes(Number(genre))),
+  );
   const page = Math.max(1, Number(pageParam) || 1);
   const rows = filtered.slice((page - 1) * PAGE, page * PAGE);
   const current = movies.find((m) => m.id === Number(edit));
@@ -42,6 +64,19 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
     <>
       <PageHeader t={t} title={t.moviesShowtimes} subtitle={t.adminSubtitle} section={t.moviesShowtimes} base="/admin/movies" q={q} createLabel={t.createNew} />
       <ErrorBox error={error} />
+
+      {/* genre filter */}
+      <div className="mb-4 flex flex-wrap gap-2 text-xs">
+        {[{ id: 0, label: t.all }, ...genres.map((g) => ({ id: g.id, label: genreLabel(g, lang) }))].map((g) => (
+          <Link
+            key={g.id}
+            href={`/admin/movies?${new URLSearchParams({ ...(q && { q }), ...(g.id && { genre: String(g.id) }) })}`}
+            className={cn("rounded-full border px-3 py-1", (Number(genre) || 0) === g.id ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:text-foreground")}
+          >
+            {g.label}
+          </Link>
+        ))}
+      </div>
 
       <Table>
         <TableHeader>
@@ -94,7 +129,7 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
         </TableBody>
       </Table>
       <div className="-mt-px rounded-b-xl border bg-card">
-        <Pagination t={t} page={page} pageSize={PAGE} total={filtered.length} href={(p) => `/admin/movies?page=${p}${q ? `&q=${q}` : ""}`} />
+        <Pagination t={t} page={page} pageSize={PAGE} total={filtered.length} href={(p) => `/admin/movies?page=${p}${q ? `&q=${q}` : ""}${genre ? `&genre=${genre}` : ""}`} />
       </div>
 
       {modal === "new" && (
@@ -102,7 +137,7 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
           <form action={createMovieWithShowtime}>
             <div className="grid grid-cols-2 gap-4 p-5">
               <Field label={t.movieTitle} className="col-span-2 sm:col-span-1"><input name="title" required placeholder="e.g. Interstellar" className={input} /></Field>
-              <Field label={t.genre} className="col-span-2 sm:col-span-1"><input name="genre" placeholder="Sci-Fi • Drama" className={input} /></Field>
+              <GenreField t={t} genres={genres} lang={lang} />
               <Field label={`${t.duration} (${t.min})`}><input name="duration" type="number" min="1" defaultValue={120} className={input} /></Field>
               <Field label={t.hall}>
                 <select name="hallId" className={input}>
@@ -130,7 +165,7 @@ export default async function AdminMoviesPage({ searchParams }: Props) {
             <div className="grid max-h-[65vh] grid-cols-2 gap-4 overflow-y-auto p-5">
               <Field label={t.movieTitle}><input name="title" required defaultValue={current.title} className={input} /></Field>
               <Field label={t.titleRu}><input name="titleRu" defaultValue={current.titleRu} className={input} /></Field>
-              <Field label={t.genre}><input name="genre" defaultValue={current.genre} className={input} /></Field>
+              <GenreField t={t} genres={genres} lang={lang} value={current.genreIds} />
               <Field label={`${t.duration} (${t.min})`}><input name="duration" type="number" defaultValue={current.duration} className={input} /></Field>
               <Field label={t.year}><input name="year" type="number" defaultValue={current.year} className={input} /></Field>
               <Field label={t.rating}><input name="rating" type="number" step="0.1" min="0" max="10" defaultValue={current.rating} className={input} /></Field>

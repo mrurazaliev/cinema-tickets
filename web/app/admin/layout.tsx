@@ -20,7 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="text-sm font-semibold">Admin</span>
           <span className="ml-auto rounded-full border px-1.5 text-[10px] text-muted-foreground">v2</span>
         </div>
-        <SidebarLinks labels={{ movies: t.movies, halls: t.halls_, sessions: t.showtimes, bookings: t.bookings, site: t.home }} />
+        <SidebarLinks labels={{ movies: t.movies, genres: t.genres, halls: t.halls_, sessions: t.showtimes, bookings: t.bookings, site: t.home }} />
         <form action={setLang} className="mx-3 mb-3 flex rounded-lg border p-0.5 text-[11px] font-semibold">
           {LANGS.map((l) => (
             <button key={l} name="lang" value={l} className={cn("flex-1 rounded-md py-1 uppercase", l === lang ? "bg-accent" : "text-muted-foreground")}>

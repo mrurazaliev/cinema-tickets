@@ -49,7 +49,7 @@ function movieBody(formData: FormData, poster: unknown) {
   return {
     title: get("title"),
     titleRu: get("titleRu"),
-    genre: get("genre"),
+    genreIds: formData.getAll("genreIds"),
     year: get("year"),
     duration: get("duration"),
     ageLimit: get("ageLimit"),
@@ -125,4 +125,12 @@ export async function deleteSession(formData: FormData) {
 
 export async function deleteBooking(formData: FormData) {
   await remove("bookings", formData);
+}
+
+export async function saveGenre(formData: FormData) {
+  await save("genres", formData, { name: formData.get("name"), nameRu: formData.get("nameRu"), nameTj: formData.get("nameTj") });
+}
+
+export async function deleteGenre(formData: FormData) {
+  await remove("genres", formData);
 }
