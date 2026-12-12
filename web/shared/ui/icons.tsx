@@ -31,3 +31,4 @@ export const SeatIcon = (p: P) => (<svg {...base} {...p}><path d="M5 11V6a2 2 0 
 export const SparkIcon = (p: P) => (<svg {...base} {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2" /></svg>);
 export const FilterIcon = (p: P) => (<svg {...base} {...p}><path d="M22 3H2l8 9.5V19l4 2v-8.5Z" /></svg>);
 export const ChevronDown = (p: P) => (<svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>);
+export const RadioIcon = (p: P) => (<svg {...base} {...p}><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M19.1 4.9C23 8.8 23 15.1 19.1 19" /><circle cx="12" cy="12" r="2" /></svg>);
