@@ -17,7 +17,7 @@ export async function Header() {
   const t = dict[lang];
 
   const links = [
-    { href: "/", label: t.movies, show: true },
+    { href: "/showtimes", label: t.movies, show: true },
     { href: "/halls", label: t.halls, show: true },
     { href: "/my-tickets", label: t.myTickets, show: !!user && user.role !== "admin" },
     { href: "/admin", label: t.admin, show: user?.role === "admin" },
@@ -30,7 +30,7 @@ export async function Header() {
 
         <NavLinks links={links.slice(0, 3)} />
 
-        <form action="/" className="relative ml-auto hidden w-72 lg:block">
+        <form action="/showtimes" className="relative ml-auto hidden w-72 lg:block">
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             name="q"

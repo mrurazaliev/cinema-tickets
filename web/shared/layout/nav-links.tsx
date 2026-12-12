@@ -7,7 +7,7 @@ import { cn } from "@/shared/lib/utils";
 // top nav with the active page highlighted
 export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
   const path = usePathname();
-  const isActive = (href: string) => (href === "/" ? path === "/" || path.startsWith("/movies") || path.startsWith("/sessions") : path.startsWith(href));
+  const isActive = (href: string) => (href === "/showtimes" ? ["/showtimes", "/movies", "/sessions", "/checkout"].some((p) => path.startsWith(p)) : path.startsWith(href));
 
   return (
     <nav className="hidden items-center gap-1 text-sm md:flex">
