@@ -1,1 +1,1 @@
-export { Poster } from "./components/poster";
+export { Poster, posterGradient } from "./components/poster";

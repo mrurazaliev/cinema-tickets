@@ -1,4 +1,5 @@
 import { api } from "@/shared/api/server";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { formatDate, formatTime, toInputDate } from "@/shared/lib/format";
@@ -24,43 +25,43 @@ export default async function AdminSessionsPage({ searchParams }: Props) {
     <>
       <ErrorBox error={error} />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <table className="h-fit w-full overflow-hidden rounded-lg bg-white text-sm shadow-sm">
-          <thead className="bg-gray-50 text-left">
-            <tr>
-              <th className="p-3">#</th>
-              <th>{t.movie}</th>
-              <th>{t.hall}</th>
-              <th>{t.time}</th>
-              <th>{t.price}</th>
-              <th>{t.seats}</th>
-              <th className="p-3 text-right">{t.actions}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead >#</TableHead>
+              <TableHead>{t.movie}</TableHead>
+              <TableHead>{t.hall}</TableHead>
+              <TableHead>{t.time}</TableHead>
+              <TableHead>{t.price}</TableHead>
+              <TableHead>{t.seats}</TableHead>
+              <TableHead className="text-right">{t.actions}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {sessions.map((s) => (
-              <tr key={s.id} className={s.id === current?.id ? "bg-amber-50" : ""}>
-                <td className="p-3">{s.id}</td>
-                <td>{s.movie?.title}</td>
-                <td className="space-x-1">
+              <TableRow key={s.id} className={s.id === current?.id ? "bg-primary/10" : ""}>
+                <TableCell >{s.id}</TableCell>
+                <TableCell>{s.movie?.title}</TableCell>
+                <TableCell className="space-x-1">
                   <span>{s.hall?.name}</span>
                   {s.hall && <HallBadge status={s.hall.status} t={t} />}
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   <b>{formatTime(s.startsAt)}</b> {formatDate(s.startsAt, lang)}
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   {s.finalPrice} {t.somoni}
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   {s.takenSeats.length}/{s.hall ? s.hall.rows * s.hall.seatsPerRow : 0}
-                </td>
-                <td className="p-3">
+                </TableCell>
+                <TableCell >
                   <RowActions t={t} id={s.id} editHref={`/admin/sessions?edit=${s.id}`} onDelete={deleteSession} />
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
 
         <FormBox t={t} editing={!!current} listHref="/admin/sessions">
           <form key={current?.id ?? "new"} action={saveSession} className="space-y-2">
@@ -87,7 +88,7 @@ export default async function AdminSessionsPage({ searchParams }: Props) {
             <Field label={`${t.basePrice}, ${t.somoni}`}>
               <input name="price" type="number" min="0" required defaultValue={current?.price ?? 40} className={input} />
             </Field>
-            <p className="text-xs text-gray-500">{t.luxuryNote}</p>
+            <p className="text-xs text-amber-300">★ {t.luxuryNote}</p>
             <SaveButton t={t} editing={!!current} />
           </form>
         </FormBox>

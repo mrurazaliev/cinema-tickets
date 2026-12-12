@@ -3,34 +3,50 @@ import { getUser } from "@/features/auth/session";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict, LANGS } from "@/shared/lib/i18n/dict";
 import { logout, setLang } from "@/features/auth/actions";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { cn } from "@/shared/lib/utils";
 
 export async function Header() {
   const user = await getUser();
   const lang = await getLang();
   const t = dict[lang];
 
+  const links = [
+    { href: "/", label: t.movies, show: true },
+    { href: "/halls", label: t.halls, show: true },
+    { href: "/my-tickets", label: t.myTickets, show: !!user },
+    { href: "/admin", label: t.admin, show: user?.role === "admin" },
+  ];
+
   return (
-    <header className="bg-neutral-900 text-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
-        <Link href="/" className="text-xl font-bold text-amber-400">
-          🎬 {t.brand}
+    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4">
+        <Link href="/" className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide">
+          <span className="grid size-8 place-items-center rounded-md bg-primary text-base text-primary-foreground">K</span>
+          <span>{t.brand}</span>
         </Link>
 
-        <nav className="flex gap-4 text-sm">
-          <Link href="/" className="hover:text-amber-400">{t.movies}</Link>
-          <Link href="/halls" className="hover:text-amber-400">{t.halls}</Link>
-          {user && <Link href="/my-tickets" className="hover:text-amber-400">{t.myTickets}</Link>}
-          {user?.role === "admin" && <Link href="/admin" className="hover:text-amber-400">{t.admin}</Link>}
+        <nav className="hidden gap-1 md:flex">
+          {links
+            .filter((l) => l.show)
+            .map((l) => (
+              <Link key={l.href} href={l.href} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-muted-foreground hover:text-foreground")}>
+                {l.label}
+              </Link>
+            ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-3 text-sm">
-          <form action={setLang} className="flex overflow-hidden rounded border border-neutral-700">
+        <div className="ml-auto flex items-center gap-3">
+          <form action={setLang} className="flex rounded-md border p-0.5">
             {LANGS.map((l) => (
               <button
                 key={l}
                 name="lang"
                 value={l}
-                className={`px-2 py-1 uppercase ${l === lang ? "bg-amber-400 text-black" : "hover:bg-neutral-800"}`}
+                className={cn(
+                  "rounded px-2 py-1 text-xs font-semibold uppercase transition",
+                  l === lang ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
               >
                 {l}
               </button>
@@ -39,18 +55,29 @@ export async function Header() {
 
           {user ? (
             <>
-              <span className="text-neutral-400">{user.name}</span>
+              <span className="hidden text-sm text-muted-foreground sm:inline">{user.name}</span>
               <form action={logout}>
-                <button className="rounded bg-neutral-800 px-3 py-1 hover:bg-neutral-700">{t.logout}</button>
+                <Button variant="secondary" size="sm">{t.logout}</Button>
               </form>
             </>
           ) : (
-            <Link href="/login" className="rounded bg-amber-400 px-3 py-1 font-semibold text-black">
+            <Link href="/login" className={buttonVariants({ size: "sm" })}>
               {t.login}
             </Link>
           )}
         </div>
       </div>
+
+      {/* mobile nav */}
+      <nav className="flex gap-1 overflow-x-auto px-4 pb-2 md:hidden">
+        {links
+          .filter((l) => l.show)
+          .map((l) => (
+            <Link key={l.href} href={l.href} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              {l.label}
+            </Link>
+          ))}
+      </nav>
     </header>
   );
 }

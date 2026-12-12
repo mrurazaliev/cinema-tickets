@@ -8,6 +8,8 @@ import { formatDate, formatTime } from "@/shared/lib/format";
 import { Poster } from "@/features/movies";
 import { HallBadge } from "@/features/halls";
 import { SeatMap } from "@/features/sessions";
+import { buttonVariants } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
 import type { Session } from "@/shared/api/types";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,36 +23,40 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const { movie, hall } = session;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6">
-      <Link href={`/movies/${movie.id}`} className="text-sm underline">
+    <main className="mx-auto max-w-7xl px-4 py-6">
+      <Link href={`/movies/${movie.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
         {t.back}
       </Link>
 
-      <div className="mt-4 flex gap-4 rounded-lg bg-white p-4 shadow-sm">
-        <div className="w-24 shrink-0">
-          <Poster movie={movie} />
+      <Card className="mt-4 flex flex-wrap items-center gap-5 p-4">
+        <div className="w-20 shrink-0">
+          <Poster movie={movie} className="p-1.5 [&>span:not(:first-child)]:hidden" />
         </div>
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold">{movie.title}</h1>
-          <p className="text-lg">
-            <b>{formatTime(session.startsAt)}</b>, {formatDate(session.startsAt, lang)}
-          </p>
-          <p className="flex items-center gap-2">
-            <Link href={`/halls/${hall.id}`} className="underline">{hall.name}</Link>
+        <div className="space-y-2">
+          <h1 className="font-display text-3xl font-bold uppercase">{movie.title}</h1>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-display text-xl text-primary">{formatTime(session.startsAt)}</span>
+            <span className="text-muted-foreground">{formatDate(session.startsAt, lang)}</span>
+            <Link href={`/halls/${hall.id}`} className="underline-offset-4 hover:underline">{hall.name}</Link>
             <HallBadge status={hall.status} t={t} />
-          </p>
-          <p>
-            {t.price}: <b>{session.finalPrice} {t.somoni}</b>
-            {hall.status === "luxury" && <span className="ml-2 text-sm text-amber-700">({t.luxuryNote})</span>}
-          </p>
+          </div>
         </div>
-      </div>
+        <div className="ml-auto text-right">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">{t.price}</p>
+          <p className="font-display text-3xl font-bold text-primary">
+            {session.finalPrice} <span className="text-base">{t.somoni}</span>
+          </p>
+          {hall.status === "luxury" && <p className="text-xs text-amber-300">{t.luxuryNote}</p>}
+        </div>
+      </Card>
 
       <div className="mt-6">
         {hall.status === "wip" ? (
-          <p className="rounded-lg bg-red-50 p-6 text-center text-red-700">🚧 {t.closed}. {t.wipNote}.</p>
+          <Card className="border-red-500/30 bg-red-500/5 p-10 text-center text-red-300">
+            🚧 {t.closed}. {t.wipNote}.
+          </Card>
         ) : !session.bookable ? (
-          <p className="rounded-lg bg-gray-100 p-6 text-center text-gray-600">{t.started}</p>
+          <Card className="p-10 text-center text-muted-foreground">{t.started}</Card>
         ) : (
           <SeatMap initial={session} t={t} loggedIn={!!user} />
         )}

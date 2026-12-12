@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 
-const API = process.env.API_URL ?? "http://localhost:4000";
+const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

@@ -34,3 +34,7 @@ web/
 ```
 
 Hall status: `normal`, `luxury` (price ×1.5), `wip` (booking closed).
+
+UI kit: shadcn/ui-style components in `web/shared/ui` (button, card, badge, input, table, skeleton). `components.json` is set up, so `npx shadcn add <name>` puts new ones in the same folder.
+
+Tip: `npm run dev` compiles each page the first time you open it, so the first click can take a few seconds. `npm run build && npm start` shows real speed.

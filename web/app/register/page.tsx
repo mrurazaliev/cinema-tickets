@@ -1,19 +1,18 @@
 import Link from "next/link";
 import { getT } from "@/shared/lib/i18n/server";
-import { register } from "@/features/auth/actions";
-import { AuthForm } from "@/features/auth";
+import { register, AuthForm } from "@/features/auth";
+import { AuthCard } from "@/shared/layout/auth-card";
 
 export default async function RegisterPage() {
   const t = await getT();
 
   return (
-    <main className="mx-auto mt-12 max-w-sm rounded-lg bg-white p-6 shadow-sm">
-      <h1 className="mb-4 text-2xl font-bold">{t.register}</h1>
+    <AuthCard title={t.register}>
       <AuthForm action={register} t={t} withName submit={t.register} />
-      <p className="mt-4 text-sm">
+      <p className="text-center text-sm text-muted-foreground">
         {t.haveAccount}{" "}
-        <Link href="/login" className="underline">{t.login}</Link>
+        <Link href="/login" className="text-primary hover:underline">{t.login}</Link>
       </p>
-    </main>
+    </AuthCard>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/features/auth";
+import { buttonVariants } from "@/shared/ui/button";
 import { getT } from "@/shared/lib/i18n/server";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -14,11 +15,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6">
-      <h1 className="mb-4 text-2xl font-bold">{t.admin}</h1>
-      <nav className="mb-6 flex gap-2">
+    <main className="mx-auto max-w-7xl px-4 py-6">
+      <h1 className="mb-6 font-display text-4xl font-bold uppercase tracking-wide">{t.admin}</h1>
+      <nav className="mb-6 flex flex-wrap gap-2 border-b pb-4">
         {tabs.map(([href, label]) => (
-          <Link key={href} href={href} className="rounded bg-white px-4 py-2 text-sm font-medium shadow-sm hover:bg-amber-100">
+          <Link key={href} href={href} className={buttonVariants({ variant: "secondary" })}>
             {label}
           </Link>
         ))}
