@@ -1,0 +1,52 @@
+export type HallStatus = "normal" | "wip" | "luxury";
+
+export type Movie = {
+  id: number;
+  title: string;
+  genre: string;
+  year: number;
+  duration: number;
+  ageLimit: string;
+  rating: number;
+  poster: string;
+  description: string;
+};
+
+export type Hall = {
+  id: number;
+  name: string;
+  rows: number;
+  seatsPerRow: number;
+  status: HallStatus;
+};
+
+export type Session = {
+  id: number;
+  movieId: number;
+  hallId: number;
+  startsAt: string;
+  price: number;
+  movie: Movie | null;
+  hall: Hall | null;
+  finalPrice: number;
+  bookable: boolean;
+  takenSeats: string[];
+};
+
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: "user" | "admin";
+};
+
+export type Booking = {
+  id: number;
+  sessionId: number;
+  userId: number;
+  seats: string[];
+  total: number;
+  createdAt: string;
+  session: Session;
+  user?: User;
+};
