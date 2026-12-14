@@ -9,7 +9,7 @@ export function Table({ className, ...props }: React.ComponentProps<"table">) {
 }
 
 export function TableHeader(props: React.ComponentProps<"thead">) {
-  return <thead className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground" {...props} />;
+  return <thead className="border-b bg-surface/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground" {...props} />;
 }
 
 export function TableBody(props: React.ComponentProps<"tbody">) {
@@ -17,7 +17,7 @@ export function TableBody(props: React.ComponentProps<"tbody">) {
 }
 
 export function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
-  return <tr className={cn("transition-colors hover:bg-accent/40", className)} {...props} />;
+  return <tr className={cn("transition-colors hover:bg-surface", className)} {...props} />;
 }
 
 export function TableHead({ className, ...props }: React.ComponentProps<"th">) {

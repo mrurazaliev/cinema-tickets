@@ -3,6 +3,9 @@ import type { Dict } from "@/shared/lib/i18n/dict";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { PencilIcon, PlusIcon, SearchIcon, TrashIcon, XIcon, ChevronLeft, ChevronRight } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
+import { getT } from "@/shared/lib/i18n/server";
+import { DeleteButton } from "./delete-button";
+import { ModalEscape } from "./modal-escape";
 
 // Building blocks shared by all admin pages
 
@@ -30,12 +33,12 @@ export function PageHeader({ t, title, subtitle, section, base, q, createLabel }
       <nav className="mb-6 text-sm text-muted-foreground">
         {t.dashboard} / <span className="text-foreground">{section}</span>
       </nav>
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
       <p className="mb-6 mt-1 text-muted-foreground">{subtitle}</p>
       <div className="mb-5 flex items-center justify-between gap-3">
         <form action={base} className="relative w-full max-w-xs">
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input name="q" defaultValue={q} placeholder={t.search} className="h-10 w-full rounded-lg border bg-card pl-9 pr-3 text-sm outline-none focus:border-primary/60" />
+          <input name="q" defaultValue={q} placeholder={t.search} className="h-10 w-full rounded-lg border bg-card pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/60" />
         </form>
         {createLabel && (
           <Link href={`${base}?modal=new`} className={buttonVariants()}>
@@ -50,8 +53,11 @@ export function PageHeader({ t, title, subtitle, section, base, q, createLabel }
 // server-rendered modal: shown when the URL has ?modal=new or ?edit=id
 export function Modal({ title, subtitle, closeHref, children }: { title: string; subtitle?: string; closeHref: string; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-xl rounded-2xl border bg-popover shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 grid animate-[fade-in_150ms_ease-out] place-items-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+      <ModalEscape href={closeHref} />
+      {/* click outside closes */}
+      <Link href={closeHref} aria-hidden tabIndex={-1} className="absolute inset-0 cursor-default" />
+      <div className="relative w-full max-w-xl animate-[dialog-in_180ms_ease-out] rounded-2xl border bg-popover shadow-[0_30px_80px_-20px_black,0_0_0_1px_rgb(255_255_255/0.04)]">
         <div className="border-b p-5 pr-12">
           <h2 className="text-lg font-semibold">{title}</h2>
           {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
@@ -74,7 +80,8 @@ export function ModalFooter({ cancelHref, cancel, submit }: { cancelHref: string
   );
 }
 
-export function RowActions({ editHref, id, onDelete }: { editHref?: string; id: number; onDelete: (formData: FormData) => Promise<void> }) {
+export async function RowActions({ editHref, id, onDelete }: { editHref?: string; id: number; onDelete: (formData: FormData) => Promise<void> }) {
+  const t = await getT();
   return (
     <div className="flex items-center justify-end gap-1">
       {editHref && (
@@ -82,12 +89,7 @@ export function RowActions({ editHref, id, onDelete }: { editHref?: string; id: 
           <PencilIcon className="size-4" />
         </Link>
       )}
-      <form action={onDelete}>
-        <input type="hidden" name="id" value={id} />
-        <button aria-label="Delete" className="rounded-md p-2 text-primary hover:bg-primary/10">
-          <TrashIcon className="size-4" />
-        </button>
-      </form>
+      <DeleteButton id={id} action={onDelete} labels={{ ask: t.deleteConfirm, yes: t.yes }} />
     </div>
   );
 }
