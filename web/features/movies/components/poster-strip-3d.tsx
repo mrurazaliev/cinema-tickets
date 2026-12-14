@@ -8,7 +8,7 @@ import { StarIcon, TicketIcon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
 import type { Movie } from "@/shared/api/types";
 
-export type StripItem = { movie: Movie; title: string; genre: string; bookHref: string };
+export type StripItem = { movie: Movie; title: string; genre: string; duration: string; bookHref: string };
 
 const spring = { type: "spring", stiffness: 260, damping: 24 } as const;
 
@@ -33,16 +33,18 @@ export function PosterStrip3D({ items, buyLabel }: { items: StripItem[]; buyLabe
   if (!shown.length) return null;
 
   return (
-    <div className="relative" style={{ perspective: 1200 }} onMouseLeave={() => setHovered(null)}>
-      <div className="preserve-3d relative mx-auto flex h-[400px] items-center justify-center sm:h-[460px]">
+    <div className="relative mx-auto max-w-6xl" style={{ perspective: 1200 }} onMouseLeave={() => setHovered(null)}>
+      {/* the row itself takes no mouse: in 3D it sits in front of the pushed-back posters and would steal hover */}
+      <div className="preserve-3d pointer-events-none relative mt-4 h-[250px] [--gap:23%] sm:h-[400px] sm:[--gap:19.5%] lg:h-[470px]">
         {shown.map((item, i) => {
           const p = pose(i - active);
           return (
             <motion.div
               key={item.movie.id}
               // the slot stays put (so the mouse never loses the card), only the look changes
-              className="absolute top-[54%] w-[34%] max-w-[210px] sm:w-[24%]"
-              style={{ left: `${50 + (i - center) * 19}%`, x: "-50%", y: "-50%", zIndex: p.zIndex }}
+              className="pointer-events-auto absolute top-3 w-[27%] sm:top-6 sm:w-[18%]"
+              data-slot={i}
+              style={{ left: `calc(50% + ${i - center} * var(--gap))`, x: "-50%", zIndex: p.zIndex }}
               initial={false}
               animate={{ scale: p.scale, rotateY: p.rotateY, opacity: p.opacity, z: p.z }}
               transition={spring}
@@ -91,30 +93,33 @@ function Card({ item, active, buyLabel }: { item: StripItem; active: boolean; bu
         {/* title, genre, rating and Buy ticket fade in on the active card */}
         <div
           className={cn(
-            "absolute inset-x-0 bottom-0 space-y-1.5 bg-gradient-to-t from-black via-black/85 to-transparent p-3 pt-10 transition-all duration-300",
+            "absolute inset-x-0 bottom-0 space-y-1 bg-gradient-to-t from-black via-black/85 to-transparent p-3 pt-12 text-center transition-all duration-300",
             active ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
           )}
         >
-          <p className="truncate text-xs font-bold uppercase leading-tight sm:text-sm">{item.title}</p>
-          <p className="flex items-center gap-2 text-[11px] text-white/70">
-            <span className="flex items-center gap-1 font-semibold text-white">
-              <StarIcon className="size-3 text-gold" /> {item.movie.rating.toFixed(1)}
-            </span>
-            <span className="truncate">{item.genre}</span>
-          </p>
           <Link
             href={item.bookHref}
             tabIndex={active ? 0 : -1}
-            className="mt-1 flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary px-2 text-[11px] font-semibold sm:gap-1.5 sm:text-xs text-white transition hover:brightness-110"
+            className="mx-auto mb-2 flex h-7 w-fit max-w-full sm:h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2 text-[10px] sm:px-3 sm:text-[11px] font-semibold text-white shadow-[0_6px_20px_-6px_rgba(225,29,72,0.8)] transition hover:brightness-110 sm:text-xs"
           >
-            <TicketIcon className="size-3.5" /> {buyLabel}
+            <TicketIcon className="hidden size-3.5 sm:block" /> {buyLabel}
           </Link>
+          <p className="truncate text-xs font-bold uppercase leading-tight sm:text-sm">{item.title}</p>
+          <p className="flex items-center justify-center gap-1.5 truncate text-[10px] text-white/70 sm:text-[11px]">
+            <span className="hidden truncate sm:inline">{item.genre}</span>
+            <span className="hidden sm:inline">•</span>
+            <span className="flex items-center gap-0.5 font-semibold text-white">
+              <StarIcon className="size-3 text-gold" /> {item.movie.rating.toFixed(1)}
+            </span>
+            <span>•</span>
+            <span className="whitespace-nowrap">{item.duration}</span>
+          </p>
         </div>
       </div>
       {/* mirror reflection on the floor */}
       <div
         aria-hidden
-        className="pointer-events-none mt-1.5 h-20 -scale-y-100 overflow-hidden rounded-xl opacity-15 [mask-image:linear-gradient(to_top,black,transparent_75%)]"
+        className="pointer-events-none mt-2 h-24 -scale-y-100 overflow-hidden rounded-xl opacity-15 [mask-image:linear-gradient(to_top,black,transparent_75%)]"
       >
         <Poster movie={item.movie} title={item.title} className="aspect-[2/3] rounded-none" />
       </div>

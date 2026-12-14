@@ -4,20 +4,19 @@ import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, genreLabel, movieGenreText } from "@/shared/lib/format";
-import { NowShowing, Poster, PosterStrip3D } from "@/features/movies";
+import { Poster, PosterStrip3D } from "@/features/movies";
 import { HallBadge } from "@/features/halls";
 import { buttonVariants } from "@/shared/ui/button";
 import { LinkMenu } from "@/shared/ui/menu";
 import { LinkTabs } from "@/shared/ui/tabs";
-import { CalendarIcon, RadioIcon, SearchIcon, TicketIcon } from "@/shared/ui/icons";
-import { Badge } from "@/shared/ui/badge";
+import { CalendarIcon, SearchIcon } from "@/shared/ui/icons";
 import type { Hall, Movie, Session, Genre } from "@/shared/api/types";
 
 type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string; genre?: string };
 const FORMATS = ["IMAX", "3D", "2D", "Dolby"];
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
-// Home page: hero with the 3D poster row, now-showing carousel, then every showtime as a ticket card with filters
+// Home page: serif headline over the 3D row of 5 posters, then every showtime as a ticket card with filters
 export default async function MoviesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const lang = await getLang();
@@ -76,43 +75,25 @@ export default async function MoviesPage({ searchParams }: { searchParams: Promi
 
   return (
     <main className="relative mx-auto max-w-7xl space-y-12 px-4 py-8">
-      <div className="pointer-events-none absolute -top-32 right-[-10%] -z-10 h-[620px] w-[760px] rounded-full bg-primary/12 blur-[140px]" />
-      <section className="grid items-center gap-8 lg:grid-cols-[1fr_1.25fr]">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">{t.heroKicker}</p>
-          <h1 className="mt-4 text-4xl font-extrabold uppercase leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">{t.heroBigScreen}</h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">{t.heroSub}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="#showtimes" className={buttonVariants({ size: "lg" })}>
-              <TicketIcon className="size-5" /> {t.getTicketsNow}
-            </Link>
-            <Link href="/halls" className={buttonVariants({ size: "lg", variant: "glass" })}>{t.halls}</Link>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Badge variant="muted"><RadioIcon className="size-3" /> Dolby Atmos</Badge>
-            <Badge variant="muted">IMAX</Badge>
-            <Badge variant="muted">3D</Badge>
-          </div>
-        </div>
+      {/* warm projector light behind the hero */}
+      <div className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[620px] w-[1100px] -translate-x-1/2 rounded-full bg-primary/10 blur-[150px]" />
+      <section className="pt-2 text-center">
+        <h1 className="mx-auto max-w-4xl text-balance font-serif text-4xl leading-[1.08] text-[#E5483C] sm:text-6xl lg:text-7xl">{t.heroBigScreen}</h1>
         <PosterStrip3D
           buyLabel={t.buyTicket}
           items={hero.map((m) => ({
             movie: m,
             title: movieTitle(m, lang),
             genre: movieGenreText(m, genres, lang).replace(" • ", " / "),
+            duration: formatDuration(m.duration),
             bookHref: `/booking/${nextShow.get(m.id)!.id}`,
           }))}
         />
       </section>
 
-      <NowShowing
-        title={t.nowShowing}
-        items={onSale.map((movie) => ({ movie: { ...movie, genre: movieGenreText(movie, genres, lang) }, title: movieTitle(movie, lang), duration: formatDuration(movie.duration) }))}
-      />
-
       <section id="showtimes" className="scroll-mt-20">
-        <h2 className="mb-4 text-2xl font-bold">{t.showtimesTickets}</h2>
-        <div className="mb-6 flex flex-wrap items-center gap-3">
+        <h2 className="mb-6 text-center font-serif text-3xl sm:text-4xl">{t.showtimesTickets}</h2>
+        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
           <LinkTabs
             items={[
               { href: link({ day: undefined }), label: t.all, active: day === "all" },
