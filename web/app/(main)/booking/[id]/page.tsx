@@ -14,7 +14,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const lang = await getLang();
   const t = dict[lang];
 
-  const session = await apiOrNull<Session>(`/booking/${id}`);
+  const session = await apiOrNull<Session>(`/sessions/${id}`);
   if (!session || !session.movie || !session.hall) notFound();
   const user = await getUser();
   const { movie, hall } = session;
