@@ -6,7 +6,7 @@ import { Badge } from "@/shared/ui/badge";
 import { HallBadge } from "@/features/halls";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDate, formatDuration, formatTime, movieTitle, hallName, hallFeatures, movieGenreText } from "@/shared/lib/format";
+import { dayKey, formatDate, formatDuration, formatTime, movieTitle, hallLabel, hallFeatures, movieGenreText } from "@/shared/lib/format";
 import { SeatMap } from "@/features/sessions";
 import { Card } from "@/shared/ui/card";
 import type { Genre, Session } from "@/shared/api/types";
@@ -24,7 +24,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const isToday = dayKey(session.startsAt) === dayKey(new Date().toISOString());
 
   const when = `${isToday ? t.today : formatDate(session.startsAt, lang)} • ${formatTime(session.startsAt)}`;
-  const hallLabel = `${t.hall} ${hall.id} • ${hallName(hall, lang)}`;
+  const hallText = hallLabel(hall, lang, t.hall);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -43,7 +43,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               <Badge variant="muted">{formatDuration(movie.duration)}</Badge>
             </span>
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{when} • {hallLabel}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{when} • {hallText}</p>
         </div>
         <HallBadge status={hall.status} t={t} />
       </div>
@@ -55,7 +55,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ) : user?.role === "admin" ? (
         <Card className="p-10 text-center text-muted-foreground"><Link href={`/admin/sessions/${session.id}`} className="text-primary hover:underline">{t.admin} →</Link></Card>
       ) : (
-        <SeatMap initial={{ ...session, movie: { ...movie, genre: movieGenreText(movie, await api<Genre[]>("/genres"), lang) } }} t={t} title={title} when={when} hallLabel={hallLabel} />
+        <SeatMap initial={{ ...session, movie: { ...movie, genre: movieGenreText(movie, await api<Genre[]>("/genres"), lang) } }} t={t} title={title} when={when} hallLabel={hallText} />
       )}
     </main>
   );
