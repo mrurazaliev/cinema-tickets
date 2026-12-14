@@ -289,6 +289,9 @@ const ru = {
   printSave: "Печать / сохранить PDF",
   payStatus: "Оплата",
   notFound: "Страница не найдена",
+  viewSite: "На сайт",
+  deleteConfirm: "Удалить?",
+  yes: "Да",
 };
 
 export type Dict = typeof ru;
@@ -581,6 +584,9 @@ const tj: Dict = {
   printSave: "Чоп / PDF нигоҳ доштан",
   payStatus: "Пардохт",
   notFound: "Саҳифа ёфт нашуд",
+  viewSite: "Ба сайт",
+  deleteConfirm: "Нест кунем?",
+  yes: "Ҳа",
 };
 
 const en: Dict = {
@@ -871,6 +877,9 @@ const en: Dict = {
   printSave: "Print / save as PDF",
   payStatus: "Payment",
   notFound: "Page not found",
+  viewSite: "View site",
+  deleteConfirm: "Delete?",
+  yes: "Yes",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };
