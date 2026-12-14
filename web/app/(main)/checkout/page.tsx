@@ -35,7 +35,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       <section className="rounded-2xl border bg-card p-6">
         <Link href={`/sessions/${session.id}`} className="text-sm text-muted-foreground hover:text-foreground">← {t.selectedSeats}</Link>
         <h1 className="mb-6 mt-2 text-2xl font-bold">{t.payment}</h1>
-        <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} />
+        <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} contact={{ name: user.name, phone: user.phone ?? "" }} />
       </section>
 
       <aside className="h-fit space-y-4 rounded-2xl border bg-card p-6">

@@ -20,7 +20,7 @@ export async function checkPassword(password, saved) {
 }
 
 export function publicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+  return { id: user.id, name: user.name, email: user.email, phone: user.phone ?? '', role: user.role };
 }
 
 // ---------- JWT (same scheme as the task manager backend) ----------

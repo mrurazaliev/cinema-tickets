@@ -15,7 +15,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const t = dict[lang];
   const all = await api<Booking[]>("/bookings");
   // hide the generated "box office" sales unless searched
-  const bookings = all.filter((b) => (q ? `${b.user?.name} ${b.user?.email} ${b.session.movie?.title}`.toLowerCase().includes(q.toLowerCase()) : b.userId !== 3));
+  const bookings = all.filter((b) => (q ? `${b.name} ${b.phone} ${b.user?.name} ${b.user?.email} ${b.session.movie?.title}`.toLowerCase().includes(q.toLowerCase()) : b.userId !== 3));
   const page = Math.max(1, Number(pageParam) || 1);
   const rows = bookings.slice((page - 1) * PAGE, page * PAGE);
 
@@ -40,7 +40,9 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
           {rows.map((b) => (
             <TableRow key={b.id}>
               <TableCell>{b.id}</TableCell>
-              <TableCell>{b.user?.name} <span className="text-xs text-muted-foreground">{b.user?.email}</span></TableCell>
+              <TableCell>
+                {b.name || b.user?.name} <span className="text-xs text-muted-foreground">{b.phone || b.user?.phone} • {b.user?.email}</span>
+              </TableCell>
               <TableCell>{b.session.movie?.title} <span className="text-xs text-muted-foreground">• {b.session.hall?.name}</span></TableCell>
               <TableCell><b>{formatTime(b.session.startsAt)}</b> <span className="text-muted-foreground">{formatDate(b.session.startsAt, lang)}</span></TableCell>
               <TableCell className="max-w-48 truncate text-xs">{b.seats.map(seatName).join(", ")}</TableCell>

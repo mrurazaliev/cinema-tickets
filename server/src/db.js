@@ -60,8 +60,8 @@ async function seed() {
   const data = seedData();
   await transaction(async (db) => {
     for (const u of data.users) {
-      await q('INSERT INTO users (id, name, email, role, password) VALUES ($1, $2, $3, $4, $5)',
-        [u.id, u.name, u.email, u.role, u.password], db);
+      await q('INSERT INTO users (id, name, email, phone, role, password) VALUES ($1, $2, $3, $4, $5, $6)',
+        [u.id, u.name, u.email, u.phone ?? '', u.role, u.password], db);
     }
     for (const m of data.movies) {
       await q(`INSERT INTO movies (id, title, title_ru, genre, year, duration, age_limit, rating, poster,

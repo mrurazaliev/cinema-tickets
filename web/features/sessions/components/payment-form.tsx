@@ -11,7 +11,9 @@ type Method = (typeof METHODS)[number];
 
 const input = "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary/60";
 
-export function PaymentForm({ sessionId, seats, total, t, bookingId }: { sessionId: number; seats: string[]; total: number; t: Dict; bookingId?: number }) {
+type Props = { sessionId: number; seats: string[]; total: number; t: Dict; bookingId?: number; contact: { name: string; phone: string } };
+
+export function PaymentForm({ sessionId, seats, total, t, bookingId, contact }: Props) {
   const [method, setMethod] = useState<Method>("card");
   const [state, action, pending] = useActionState<PayState, FormData>(payAndBook, { error: null });
   const label: Record<Method, string> = { card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash };
@@ -24,6 +26,23 @@ export function PaymentForm({ sessionId, seats, total, t, bookingId }: { session
       <input type="hidden" name="seats" value={seats.join(",")} />
       <input type="hidden" name="payment" value={method} />
       {bookingId && <input type="hidden" name="bookingId" value={bookingId} />}
+
+      {/* who comes to the show: filled from the account, can be changed. A reservation already has them. */}
+      {!bookingId && (
+        <div>
+          <p className="mb-3 font-semibold">{t.contactInfo}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-sm">
+              <span className="text-muted-foreground">{t.fullName}</span>
+              <input name="name" required minLength={2} autoComplete="name" defaultValue={contact.name} placeholder={t.enterName} className={input} />
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="text-muted-foreground">{t.phone}</span>
+              <input name="contactPhone" type="tel" required autoComplete="tel" defaultValue={contact.phone} placeholder="+992 90 123 4567" className={input} />
+            </label>
+          </div>
+        </div>
+      )}
 
       <div>
         <p className="mb-3 font-semibold">{t.paymentMethod}</p>

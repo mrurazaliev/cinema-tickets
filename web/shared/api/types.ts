@@ -47,6 +47,7 @@ export type User = {
   id: number;
   name: string;
   email: string;
+  phone?: string;
   role: "user" | "admin";
 };
 
@@ -63,6 +64,8 @@ export type Booking = {
   payment?: "card" | "alif" | "dc" | "cash" | ""; // "" = reserved, not paid; "cash" = pays at the box office
   notice?: BookingNotice | null;
   expiresAt?: string | null; // reservations only: unpaid after this time -> expired
+  name?: string; // who comes to the show
+  phone?: string;
   createdAt: string;
   session: Session;
   user?: User;

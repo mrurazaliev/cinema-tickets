@@ -17,16 +17,20 @@ async function saveTokens(data: AuthResponse) {
 }
 
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
+  let role: User["role"] = "user";
   try {
     const data = await api<AuthResponse>("/auth/login", {
       method: "POST",
       body: { email: formData.get("email"), password: formData.get("password") },
     });
     await saveTokens(data);
+    role = data.user.role;
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
-  redirect(String(formData.get("next") || "/"));
+  // only our own pages (a "next" like https://evil.site is ignored); logged-in users start at the showtimes
+  const next = String(formData.get("next") ?? "");
+  redirect(next.startsWith("/") && !next.startsWith("//") && next !== "/" ? next : role === "admin" ? "/admin" : "/showtimes");
 }
 
 export async function register(_: FormState, formData: FormData): Promise<FormState> {
@@ -37,13 +41,13 @@ export async function register(_: FormState, formData: FormData): Promise<FormSt
   try {
     const data = await api<AuthResponse>("/auth/register", {
       method: "POST",
-      body: { name: formData.get("name"), email: formData.get("email"), password: formData.get("password") },
+      body: { name: formData.get("name"), email: formData.get("email"), phone: formData.get("phone"), password: formData.get("password") },
     });
     await saveTokens(data);
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
-  redirect("/");
+  redirect("/showtimes");
 }
 
 export async function logout() {
