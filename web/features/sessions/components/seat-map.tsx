@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { useSeats } from "../seats-store";
 import { useSessionQuery } from "../api";
 import { SeatView } from "./seat-view";
@@ -11,22 +10,26 @@ import { cn } from "@/shared/lib/utils";
 import { Poster } from "@/features/movies";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
-import { ArrowRight, CrownIcon, CubeIcon, FocusIcon, GridIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "@/shared/ui/icons";
+import { ArrowRight, FocusIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "@/shared/ui/icons";
 import type { Session } from "@/shared/api/types";
 import type { Dict } from "@/shared/lib/i18n/dict";
 
-// split a row into left block, middle block, right block (two aisles)
+// split a row into left block, centre block, right block with two aisles (16 seats -> 4 / 8 / 4)
 function blocks(n: number) {
-  const side = n >= 14 ? Math.round(n * 0.3) : n >= 10 ? 3 : 0;
+  const side = n >= 16 ? Math.round(n / 4) : n >= 10 ? 3 : 0;
   if (!side) return [n];
   return [side, n - side * 2, side];
 }
 
-type Mode = "2d" | "3d";
-type Props = { initial: Session; t: Dict; title: string; when: string; hallLabel: string };
+// the hall is drawn as a floor tilted away from the viewer, the screen standing up at the far end
+const TILT = 42;
+const PERSPECTIVE = 1100;
+const ROW_LIFT = 2.5; // px of translateZ per row: back rows sit higher, like an amphitheatre
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2.4;
 
-const ZOOM_MIN = 0.5;
-const ZOOM_MAX = 2;
+type Props = { initial: Session; t: Dict; title: string; when: string; hallLabel: string };
+type Hover = { seat: string; x: number; y: number };
 
 export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   const router = useRouter();
@@ -36,52 +39,69 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
 
   const hall = session.hall!;
   const movie = session.movie!;
+  const luxury = hall.status === "luxury";
   const selected = sessionId === session.id ? seats.filter((s) => !session.takenSeats.includes(s)) : [];
   const rowOf = (seat: string) => Number(seat.split("-")[0]);
+  // gold is only for the VIP rows (last 2); a luxury hall charges x1.5 for every seat but stays dark
+  const vipRow = (row: number) => hall.rows >= 6 && row > hall.rows - 2;
   const priceOf = (seat: string) => (isVipSeat(hall, rowOf(seat)) ? session.vipPrice : session.price);
+  const kindOf = (row: number) => (vipRow(row) ? "VIP" : luxury ? t.status_luxury : t.standard);
   const total = selected.reduce((sum, s) => sum + priceOf(s), 0);
   const imax = session.format.includes("IMAX");
+  const seatsPerRow = hall.seatsPerRow;
 
-  // view: 3D by default (remembered), zoom and drag
-  const [mode, setMode] = useState<Mode>("3d");
-  useEffect(() => {
-    const saved = localStorage.getItem("seat-map-mode");
-    if (saved === "2d" || saved === "3d") setMode(saved);
-    // phones: start closer, so seats are big enough to tap (drag to look around)
-    if (window.innerWidth < 640) setZoom(1.6);
-  }, []);
-  const switchMode = (m: Mode) => {
-    setMode(m);
-    localStorage.setItem("seat-map-mode", m);
-  };
+  // zoom and drag; phones start closer so seats are big enough to tap
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const startZoom = () => (window.innerWidth < 640 ? 1.7 : 1);
+  useEffect(() => setZoom(startZoom()), []);
   const recenter = () => {
-    setZoom(window.innerWidth < 640 ? 1.6 : 1);
+    setZoom(startZoom());
     setPan({ x: 0, y: 0 });
   };
 
-  // fit the hall into the box on small screens
+  // fit the whole hall into the box, centred, with some room around it.
+  // The tilted floor and the standing screen are measured as drawn, then divided by the scale in use.
   const boxRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const view = useRef({ fit: 1, zoom: 1, pan: { x: 0, y: 0 }, shift: { x: 0, y: 0 } });
   const [fit, setFit] = useState(1);
+  const [shift, setShift] = useState({ x: 0, y: 0 });
+  view.current = { fit, zoom, pan, shift };
+  const measure = useCallback(() => {
+    const box = boxRef.current;
+    const scene = sceneRef.current;
+    if (!box || !scene) return;
+    const b = box.getBoundingClientRect();
+    const parts = [...scene.querySelectorAll<HTMLElement>("[data-bound]")].map((el) => el.getBoundingClientRect());
+    if (!parts.length) return;
+    const left = Math.min(...parts.map((r) => r.left));
+    const right = Math.max(...parts.map((r) => r.right));
+    const top = Math.min(...parts.map((r) => r.top));
+    const bottom = Math.max(...parts.map((r) => r.bottom));
+    const { fit: f, zoom: z, pan: p, shift: c } = view.current;
+    const s = f * z;
+    const w = (right - left) / s;
+    const h = (bottom - top) / s;
+    // where the drawing's centre sits now, relative to the box centre, without pan and shift
+    const kx = ((left + right) / 2 - (b.left + b.width / 2) - p.x) / s - c.x;
+    const ky = ((top + bottom) / 2 - (b.top + b.height / 2) - p.y) / s - c.y;
+    const nextFit = Math.min(1.25, (b.width - 32) / w, (b.height - 40) / h);
+    if (Math.abs(nextFit - f) > 0.01) setFit(nextFit);
+    if (Math.abs(kx + c.x) > 1 || Math.abs(ky + c.y) > 1) setShift({ x: -kx, y: -ky });
+  }, []);
   useLayoutEffect(() => {
-    const measure = () => {
-      const box = boxRef.current;
-      const content = contentRef.current;
-      if (box && content) setFit(Math.min(1, (box.clientWidth - 24) / content.offsetWidth));
-    };
     measure();
     const ro = new ResizeObserver(measure);
     if (boxRef.current) ro.observe(boxRef.current);
     return () => ro.disconnect();
-  }, [mode, hall.seatsPerRow]);
+  }, [measure, hall.rows, seatsPerRow]);
 
   // drag to move (only when the press starts off a seat)
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   function onPointerDown(e: React.PointerEvent) {
     if ((e.target as HTMLElement).closest("button")) return;
-    setHover(null); // tap on the floor hides the seat card
+    setHover(null);
     drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -91,47 +111,31 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   }
   const endDrag = () => (drag.current = null);
 
-  // tooltip for the hovered (or last picked) seat
-  const [hover, setHover] = useState<{ seat: string; x: number; y: number } | null>(null);
-  function showTip(seat: string, el: HTMLElement) {
-    const box = boxRef.current!.getBoundingClientRect();
+  // small badge above the hovered seat; the view from the seat lives in the order panel
+  const [hover, setHover] = useState<Hover | null>(null);
+  function showBadge(seat: string, el: HTMLElement) {
+    const b = boxRef.current!.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    setHover({ seat, x: r.left + r.width / 2 - box.left, y: r.top - box.top });
+    setHover({ seat, x: r.left + r.width / 2 - b.left, y: r.top - b.top });
   }
-  // the popover is hidden when nothing is hovered, unless a seat was just picked
-  useEffect(() => setHover(null), [mode, zoom, pan.x, pan.y]);
+  useEffect(() => setHover(null), [zoom, pan.x, pan.y]);
+  const focus = hover?.seat ?? selected.at(-1) ?? null;
 
   function confirm() {
     startTransition(() => router.push(`/checkout?session=${session.id}&seats=${selected.join(",")}`));
   }
 
-  const is3d = mode === "3d";
-  const seatsPerRow = hall.seatsPerRow;
-
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card">
-        {/* controls */}
-        <div className="flex flex-wrap items-center gap-2 border-b p-3">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#121216] p-5">
+        {/* legend and controls */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto flex flex-wrap gap-1.5 text-[11px]">
-            <Legend className="bg-zinc-600" label={t.standard} />
-            <Legend className="bg-gold" label="VIP" />
-            <Legend className="bg-primary shadow-[0_0_8px_var(--primary)]" label={t.selected} />
-            <Legend className="bg-zinc-900 ring-1 ring-zinc-700" label={t.taken} />
-          </div>
-          <div role="tablist" className="flex rounded-lg border bg-background p-0.5 text-xs font-semibold">
-            {(["2d", "3d"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => switchMode(m)}
-                className={cn("flex h-8 items-center gap-1.5 rounded-md px-3 transition", mode === m ? "bg-surface text-foreground ring-1 ring-white/10" : "text-muted-foreground hover:text-foreground")}
-              >
-                {m === "2d" ? <GridIcon className="size-3.5" /> : <CubeIcon className="size-3.5" />} {m === "2d" ? t.map2d : t.map3d}
-              </button>
-            ))}
+            <Legend className="border-white/15 bg-[#1C1C22]" label={t.standard} />
+            <Legend className="border-amber-500/50 bg-amber-500/15" label="VIP" />
+            <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
+            <Legend className="border-white/5 bg-zinc-900/60" label={t.taken} />
+            {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
           </div>
           <div className="flex rounded-lg border bg-background p-0.5">
             <IconBtn label={t.zoomIn} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.2).toFixed(2)))}><ZoomInIcon className="size-4" /></IconBtn>
@@ -150,124 +154,97 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onPointerLeave={() => !drag.current && setHover(null)}
-          className={cn(
-            "relative h-[400px] cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing sm:h-[540px]",
-            is3d ? "bg-[radial-gradient(ellipse_at_50%_20%,#17171d,#09090b_70%)]" : "bg-background/40",
-          )}
-          style={{ perspective: is3d ? 1300 : undefined }}
+          className="relative h-[380px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[520px]"
         >
-          <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${fit * zoom})` }}>
-            <motion.div
-              ref={contentRef}
-              // only the seats take clicks: in 3D the raised rows would otherwise cover the seats in front of them
-              className="preserve-3d pointer-events-none relative px-8 pb-10 pt-4"
-              initial={false}
-              animate={is3d ? { rotateX: 52, rotateZ: -10, y: 20 } : { rotateX: 0, rotateZ: 0, y: 0 }}
-              transition={{ type: "spring", stiffness: 90, damping: 18 }}
-            >
-              {/* floor of the hall (3D only) */}
-              {is3d && <div className="absolute inset-0 -z-10 rounded-3xl border border-white/5 bg-[linear-gradient(180deg,#141419,#0d0d11)] shadow-[0_40px_80px_rgba(0,0,0,0.6)]" style={{ transform: "translateZ(-2px)" }} />}
+          <div
+            className="absolute left-1/2 top-1/2"
+            style={{
+              transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${fit * zoom}) translate(${shift.x}px, ${shift.y}px)`,
+              perspective: PERSPECTIVE,
+            }}
+          >
+            <div ref={sceneRef} className="preserve-3d relative px-6 pb-8" style={{ transform: `rotateX(${TILT}deg)` }}>
+              {/* floor */}
+              <div data-bound className="absolute inset-0 rounded-3xl border border-white/[0.06] bg-[linear-gradient(180deg,#16161c,#0e0e12)] shadow-[0_30px_60px_rgba(0,0,0,0.55)]" />
 
-              {/* glowing curved screen; in 3D it stands up at the front of the hall */}
-              <div className="preserve-3d relative mx-auto mb-10 h-10 w-[88%]">
-                <div
-                  className="absolute inset-x-0 bottom-0 flex h-12 items-center justify-center rounded-[50%/100%_100%_10%_10%] bg-gradient-to-b from-white to-cyan-100/80 text-[11px] font-bold tracking-[0.4em] text-zinc-500 shadow-[0_0_60px_rgb(186_230_253/0.55)]"
-                  style={{ transformOrigin: "bottom", transform: is3d ? "rotateX(-80deg)" : "scaleY(0.25)" }}
-                >
-                  {is3d && (imax ? "IMAX SCREEN" : t.screen.toUpperCase())}
+              {/* the screen stands up at the far end: the tilt is turned back, so it faces the viewer */}
+              <div className="preserve-3d relative mx-auto h-24 w-[86%]">
+                <div data-bound className="absolute inset-x-0 bottom-0 h-28" style={{ transformOrigin: "bottom", transform: `rotateX(-${TILT}deg)` }}>
+                  <div className="absolute inset-x-[-6%] -bottom-2 h-32 bg-[radial-gradient(ellipse_at_center,rgba(186,230,253,0.4),transparent_68%)]" />
+                  {/* curved screen: the top bows up, the bottom bows the same way, like a wide arc */}
+                  <svg viewBox="0 0 600 90" preserveAspectRatio="none" className="absolute inset-x-0 bottom-4 h-20 w-full overflow-visible">
+                    <defs>
+                      <linearGradient id="screen-fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#ffffff" />
+                        <stop offset="0.6" stopColor="#e0f2fe" />
+                        <stop offset="1" stopColor="#bae6fd" stopOpacity="0.85" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M6 30 Q300 -8 594 30 L590 84 Q300 52 10 84 Z" fill="url(#screen-fill)" />
+                  </svg>
+                  <span className="absolute inset-x-0 bottom-[46px] text-center text-[11px] font-bold tracking-[0.5em] text-zinc-500">{imax ? "IMAX" : t.screen.toUpperCase()}</span>
                 </div>
-                <div className="absolute inset-x-[6%] top-full h-20 bg-[radial-gradient(ellipse_at_top,rgb(186_230_253/0.14),transparent_70%)]" />
+                {/* light from the screen falling on the first rows */}
+                <div className="pointer-events-none absolute inset-x-[-6%] top-full h-56 bg-[radial-gradient(ellipse_at_top,rgba(186,230,253,0.16),transparent_70%)]" />
               </div>
-              {!is3d && <p className="-mt-8 mb-8 text-center text-xs tracking-[0.35em] text-muted-foreground">{imax ? "IMAX SCREEN" : t.screen.toUpperCase()}</p>}
 
-              <div className="preserve-3d space-y-2">
+              <div className="preserve-3d relative mt-10 space-y-2.5">
                 {Array.from({ length: hall.rows }, (_, r) => {
                   const row = r + 1;
                   const letter = rowLetter(row);
-                  const vip = isVipSeat(hall, row);
-                  // tiered floor: every row a step higher, VIP rows of a normal hall on a raised platform
-                  const lift = is3d ? r * 5 + (vip && hall.status !== "luxury" ? 14 : 0) : 0;
+                  const vip = vipRow(row);
                   let n = 0;
                   return (
-                    <div key={r} className="preserve-3d pointer-events-none relative flex items-center gap-5" style={{ transform: `translateZ(${lift}px)` }}>
-                      {is3d && <div className={cn("absolute -inset-x-3 -inset-y-1 -z-10 rounded-md", vip ? "bg-gold/[0.07]" : "bg-white/[0.025]")} style={{ transform: "translateZ(-1px)" }} />}
-                      <span className="w-4 text-center text-xs font-semibold text-muted-foreground">{letter}</span>
+                    <div key={r} className="preserve-3d flex items-center justify-center gap-6" style={{ transform: `translateZ(${r * ROW_LIFT}px)` }}>
+                      <span className="w-4 text-center text-[11px] font-semibold text-zinc-500">{letter}</span>
                       {blocks(seatsPerRow).map((count, b) => (
-                        <div key={b} className="preserve-3d flex gap-1.5">
+                        <div key={b} className="flex gap-2">
                           {Array.from({ length: count }, () => {
                             n += 1;
                             const seat = `${row}-${n}`;
+                            const num = n;
                             const taken = session.takenSeats.includes(seat);
                             const picked = selected.includes(seat);
                             return (
-                              <button
+                              <Seat
                                 key={seat}
-                                type="button"
-                                aria-label={`${t.row} ${letter} • ${t.seat} ${n}${vip ? " • VIP" : ""}`}
-                                aria-pressed={picked}
-                                disabled={taken}
-                                onClick={(e) => {
+                                label={`${t.row} ${letter} • ${t.seat} ${num}${vip ? " • VIP" : ""}`}
+                                tone={taken ? "taken" : picked ? "picked" : vip ? "vip" : "free"}
+                                onPick={(el) => {
                                   toggle(session.id, seat);
-                                  showTip(seat, e.currentTarget);
+                                  showBadge(seat, el);
                                 }}
-                                onPointerEnter={(e) => e.pointerType === "mouse" && showTip(seat, e.currentTarget)}
-                                className={cn(
-                                  "preserve-3d pointer-events-auto relative grid size-7 place-items-center rounded-md text-[10px] font-semibold transition-colors",
-                                  taken && "cursor-not-allowed bg-zinc-900 text-zinc-700",
-                                  picked && "bg-primary text-white shadow-[0_0_16px_rgb(225_29_72/0.8)]",
-                                  !taken && !picked && !vip && "bg-zinc-600 text-zinc-200 hover:bg-zinc-400",
-                                  !taken && !picked && vip && "bg-gold text-amber-950 hover:brightness-110",
-                                )}
-                              >
-                                {/* backrest: stands up on the side away from the screen (3D only) */}
-                                {is3d && (
-                                  <span
-                                    className={cn(
-                                      "pointer-events-none absolute inset-x-0 bottom-0 h-4 rounded-t-md",
-                                      taken ? "bg-zinc-800" : picked ? "bg-rose-500 shadow-[0_0_14px_rgb(225_29_72/0.9)]" : vip ? "bg-amber-400" : "bg-zinc-500",
-                                    )}
-                                    style={{ transformOrigin: "bottom", transform: "rotateX(-75deg)" }}
-                                  />
-                                )}
-                                {!is3d && (picked ? "✓" : taken ? "" : vip ? <CrownIcon className="size-3" /> : n)}
-                              </button>
+                                onHover={(el) => showBadge(seat, el)}
+                              />
                             );
                           })}
                         </div>
                       ))}
-                      <span className="w-4 text-center text-xs font-semibold text-muted-foreground">{letter}</span>
+                      <span className="w-4 text-center text-[11px] font-semibold text-zinc-500">{letter}</span>
                     </div>
                   );
                 })}
               </div>
-            </motion.div>
+            </div>
           </div>
 
-          {/* glass popover with the seat, price and the view from it */}
-          <AnimatePresence>
-            {hover && (
-              <SeatTip
-                key={hover.seat}
-                hover={hover}
-                t={t}
-                vip={isVipSeat(hall, rowOf(hover.seat))}
-                price={priceOf(hover.seat)}
-                picked={selected.includes(hover.seat)}
-                rows={hall.rows}
-                seatsPerRow={seatsPerRow}
-                imax={imax}
-                onClose={() => setHover(null)}
-              />
-            )}
-          </AnimatePresence>
+          {/* small badge above the seat, never takes the pointer */}
+          {hover && (
+            <div
+              className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full border border-white/15 bg-zinc-900/85 px-2.5 py-1 text-[11px] font-semibold shadow-lg backdrop-blur"
+              style={{ left: `clamp(84px, ${hover.x}px, calc(100% - 84px))`, top: Math.max(30, hover.y - 6) }}
+            >
+              {t.row} {rowLetter(rowOf(hover.seat))} • {t.seat} {hover.seat.split("-")[1]} • <span className={vipRow(rowOf(hover.seat)) ? "text-amber-400" : undefined}>{priceOf(hover.seat)} TJS</span>
+            </div>
+          )}
 
-          <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground/70">{t.dragHint}</p>
+          <p className="pointer-events-none absolute bottom-2.5 hidden sm:block left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground/70">{t.dragHint}</p>
         </div>
       </div>
 
-      {/* summary */}
-      <aside className="h-fit space-y-5 rounded-2xl border bg-card p-6 lg:sticky lg:top-24">
-        <div className="flex items-center justify-between">
+      {/* order */}
+      <aside className="h-fit w-full min-w-0 space-y-5 rounded-2xl border bg-card p-6 lg:sticky lg:top-24">
+        <div className="flex items-center justify-between gap-2">
           <p className="text-lg font-semibold">{t.bookingSummary}</p>
           <Badge variant="muted">{session.format}</Badge>
         </div>
@@ -289,13 +266,12 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           <div className="space-y-1.5">
             {selected.map((seat) => {
               const [row, num] = seat.split("-").map(Number);
-              const vip = isVipSeat(hall, row);
               return (
-                <div key={seat} className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2 text-sm">
-                  <span>
-                    {t.row} {rowLetter(row)}, {t.seat} {num} <span className={cn("text-xs", vip ? "text-gold" : "text-muted-foreground")}>• {vip ? "VIP" : t.standard}</span>
+                <div key={seat} className="flex items-center justify-between gap-2 rounded-lg border bg-surface px-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    {t.row} {rowLetter(row)}, {t.seat} {num} <span className={cn("text-xs", vipRow(row) ? "text-amber-400" : "text-muted-foreground")}>• {kindOf(row)}</span>
                   </span>
-                  <span className="flex items-center gap-2 font-semibold">
+                  <span className="flex shrink-0 items-center gap-2 font-semibold">
                     {priceOf(seat)} TJS
                     <button type="button" aria-label="Remove" onClick={() => toggle(session.id, seat)} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                       <XIcon className="size-3.5" />
@@ -307,11 +283,26 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           </div>
           {selected.length === 0 && (
             <p className="mt-3 flex justify-between text-xs text-muted-foreground">
-              <span>{t.standard} / VIP</span>
-              <span>{session.price} / {session.vipPrice} TJS</span>
+              {luxury ? <><span>{t.status_luxury}</span><span>{session.vipPrice} TJS</span></> : <><span>{t.standard} / VIP</span><span>{session.price} / {session.vipPrice} TJS</span></>}
             </p>
           )}
         </div>
+
+        {/* view from the hovered seat, or the last picked one */}
+        {focus && (
+          <div>
+            <p className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+              <span>{t.viewFromSeat}</span>
+              <span className="font-medium text-foreground">{t.row} {rowLetter(rowOf(focus))} • {t.seat} {focus.split("-")[1]}</span>
+            </p>
+            <SeatView
+              x={seatsPerRow > 1 ? (Number(focus.split("-")[1]) - 1) / (seatsPerRow - 1) : 0.5}
+              depth={hall.rows > 1 ? (rowOf(focus) - 1) / (hall.rows - 1) : 0}
+              rowsInFront={rowOf(focus) - 1}
+              imax={imax}
+            />
+          </div>
+        )}
 
         <p className="flex items-center justify-between border-t border-dashed pt-4">
           <span className="font-semibold">{t.totalPrice}</span>
@@ -327,10 +318,45 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   );
 }
 
+type Tone = "free" | "vip" | "picked" | "taken";
+
+const toneClass: Record<Tone, string> = {
+  free: "bg-[#1C1C22] border-white/15 text-zinc-400 hover:border-white/50",
+  vip: "bg-amber-500/15 border-amber-500/50 text-amber-400 hover:border-amber-400",
+  picked: "bg-[#E11D48] border-[#FB7185] text-white shadow-[0_0_14px_rgba(225,29,72,0.65)]",
+  taken: "bg-zinc-900/60 border-white/5 text-zinc-700 cursor-not-allowed",
+};
+
+// a seat seen from behind: backrest on top, armrests on the sides, a darker lower edge for depth
+function Seat({ label, tone, onPick, onHover }: { label: string; tone: Tone; onPick: (el: HTMLElement) => void; onHover: (el: HTMLElement) => void }) {
+  const taken = tone === "taken";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={tone === "picked"}
+      disabled={taken}
+      onClick={(e) => onPick(e.currentTarget)}
+      onPointerEnter={(e) => e.pointerType === "mouse" && onHover(e.currentTarget)}
+      className={cn(
+        "relative grid h-8 w-7 place-items-center rounded-t-[9px] rounded-b-[4px] border border-b-2 !border-b-black/50 transition-[border-color,box-shadow,background-color] duration-150",
+        toneClass[tone],
+      )}
+    >
+      {/* seat cushion line under the backrest */}
+      <span className="pointer-events-none absolute inset-x-1 top-[58%] h-px rounded-full bg-current opacity-40" />
+      {/* armrests */}
+      <span className="pointer-events-none absolute -left-[2px] bottom-[3px] h-3 w-[2px] rounded-full bg-current opacity-30" />
+      <span className="pointer-events-none absolute -right-[2px] bottom-[3px] h-3 w-[2px] rounded-full bg-current opacity-30" />
+      {taken && <span className="pointer-events-none text-[10px] leading-none">×</span>}
+    </button>
+  );
+}
+
 function Legend({ className, label }: { className: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 font-medium">
-      <i className={cn("size-2.5 rounded-[3px]", className)} /> {label}
+      <i className={cn("h-3 w-2.5 rounded-t-[4px] rounded-b-[2px] border", className)} /> {label}
     </span>
   );
 }
@@ -340,46 +366,5 @@ function IconBtn({ label, onClick, children }: { label: string; onClick: () => v
     <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
       {children}
     </button>
-  );
-}
-
-type TipProps = {
-  hover: { seat: string; x: number; y: number };
-  t: Dict;
-  vip: boolean;
-  price: number;
-  picked: boolean;
-  rows: number;
-  seatsPerRow: number;
-  imax: boolean;
-  onClose: () => void;
-};
-
-function SeatTip({ hover, t, vip, price, picked, rows, seatsPerRow, imax, onClose }: TipProps) {
-  const [row, num] = hover.seat.split("-").map(Number);
-  // keep the card inside the box: below the seat when it's near the top
-  const below = hover.y < 230;
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: below ? -6 : 6, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.15 }}
-      className="pointer-events-none absolute z-20 w-60 rounded-xl border border-white/15 bg-zinc-900/70 p-3 shadow-2xl backdrop-blur-xl"
-      style={{ left: `clamp(8px, ${hover.x - 120}px, calc(100% - 248px))`, top: below ? hover.y + 40 : hover.y - 10, translate: below ? undefined : "0 -100%" }}
-    >
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-sm font-semibold">{t.row} {rowLetter(row)} • {t.seat} {num}</p>
-      </div>
-      <div className="mb-2 flex items-center justify-between">
-        <Badge variant={vip ? "gold" : "muted"}>{vip ? <><CrownIcon className="size-3" /> VIP</> : t.standard}</Badge>
-        <span className="text-sm font-bold">{price} TJS</span>
-      </div>
-      <SeatView x={seatsPerRow > 1 ? (num - 1) / (seatsPerRow - 1) : 0.5} depth={rows > 1 ? (row - 1) / (rows - 1) : 0} rowsInFront={row - 1} imax={imax} />
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{t.viewFromSeat}</span>
-        {picked && <Badge variant="primary" className="text-[10px]">{t.selected}</Badge>}
-      </div>
-    </motion.div>
   );
 }
