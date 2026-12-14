@@ -57,7 +57,8 @@ export type BookingNotice = { type: "hall-moved" | "hall-cancelled"; from: strin
 export type Booking = {
   id: number;
   sessionId: number;
-  userId: number;
+  userId: number | null; // null = guest booking (no account)
+  guestToken?: string; // guest bookings only, from this browser's cookie
   seats: string[];
   total: number;
   status?: "active" | "cancelled" | "expired"; // expired = reserved, not paid within 1 day

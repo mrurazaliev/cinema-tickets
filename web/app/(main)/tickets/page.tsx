@@ -1,7 +1,8 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { api } from "@/shared/api/server";
-import { requireUser } from "@/features/auth";
+import { getUser } from "@/features/auth";
+import { guestBookings } from "@/shared/api/guest";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { formatTime, movieTitle, rowLetter, seatName, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
@@ -29,12 +30,13 @@ const bookingCode = (b: Booking) => `KN-${String(b.id).padStart(4, "0")}-${Strin
 type Props = { searchParams: Promise<{ booked?: string; reserved?: string; tab?: string; q?: string }> };
 
 export default async function MyTicketsPage({ searchParams }: Props) {
-  await requireUser();
+  const user = await getUser();
   const { booked, reserved, tab: tabParam, q } = await searchParams;
   const tab: Tab = tabParam === "past" || tabParam === "cancelled" ? tabParam : "upcoming";
   const lang = await getLang();
   const t = dict[lang];
-  const all = await api<Booking[]>("/bookings/my");
+  // logged in: the account's bookings; guest: the bookings made in this browser
+  const all = user ? await api<Booking[]>("/bookings/my") : await guestBookings();
 
   const now = Date.now();
   const groups: Record<Tab, Booking[]> = {

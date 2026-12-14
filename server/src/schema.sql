@@ -110,3 +110,8 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notice jsonb;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS contact_name text NOT NULL DEFAULT '';
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS contact_phone text NOT NULL DEFAULT '';
+
+-- guest bookings (no account): user_id is empty, guest_token proves the booking is yours (kept in the browser's cookie)
+ALTER TABLE bookings ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_token text;
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_guest_token ON bookings (guest_token);
