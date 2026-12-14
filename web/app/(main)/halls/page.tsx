@@ -1,15 +1,16 @@
 import { getLang } from "@/shared/lib/i18n/server";
-import { hallLabel, hallName, hallFeatures } from "@/shared/lib/format";
+import { formatTime, hallLabel, hallFeatures, movieTitle } from "@/shared/lib/format";
 import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
 import { getT } from "@/shared/lib/i18n/server";
 import { HallBadge, HallPreview, HallTour } from "@/features/halls";
+import { Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
 import { LinkMenu } from "@/shared/ui/menu";
 import { FilterIcon, PlusIcon, SearchIcon, SeatIcon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
-import type { Hall } from "@/shared/api/types";
+import type { Hall, Session } from "@/shared/api/types";
 
 type Props = { searchParams: Promise<{ q?: string; status?: string }> };
 
@@ -17,12 +18,26 @@ export default async function HallsPage({ searchParams }: Props) {
   const { q, status } = await searchParams;
   const t = await getT();
   const lang = await getLang();
-  const [all, user] = await Promise.all([api<Hall[]>("/halls"), getUser()]);
+  const [all, user, sessions] = await Promise.all([
+    api<Hall[]>("/halls"),
+    getUser(),
+    api<Session[]>("/sessions?recent=1").catch(() => [] as Session[]),
+  ]);
   const isAdmin = user?.role === "admin";
 
   const halls = all.filter(
     (h) => (!q || `${h.name} ${h.features}`.toLowerCase().includes(q.toLowerCase())) && (!status || h.status === status),
   );
+  // what each hall shows: the movie on now, otherwise the next one
+  const now = Date.now();
+  const playing = new Map<number, { session: Session; now: boolean }>();
+  for (const s of [...sessions].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
+    if (!s.movie || playing.has(s.hallId)) continue;
+    const start = new Date(s.startsAt).getTime();
+    if (start + s.movie.duration * 60_000 < now) continue;
+    playing.set(s.hallId, { session: s, now: start <= now });
+  }
+
   const statusLabel = status ? t[`status_${status as Hall["status"]}`] : t.allStatuses;
 
   return (
@@ -74,13 +89,33 @@ export default async function HallsPage({ searchParams }: Props) {
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <SeatIcon className="size-4" /> {h.rows * h.seatsPerRow} {t.seats_} • {h.rows} × {h.seatsPerRow} {t.grid}
             </p>
-            <HallTour hall={h} title={hallLabel(h, lang, t.hall)} t={t}>
+            <HallTour
+              hall={h}
+              title={hallLabel(h, lang, t.hall)}
+              movie={playing.get(h.id)?.session.movie ? { title: movieTitle(playing.get(h.id)!.session.movie!, lang), poster: playing.get(h.id)!.session.movie!.poster } : undefined}
+              t={t}
+            >
               <HallPreview
                 hall={h}
                 label={h.name.includes("IMAX") ? "IMAX SCREEN" : h.status === "luxury" ? "VIP SCREEN" : t.screen.toUpperCase()}
                 note={h.status === "wip" ? t.underMaintenance : undefined}
               />
             </HallTour>
+            {(() => {
+              const p = playing.get(h.id);
+              if (!p?.session.movie) return null;
+              return (
+                <Link href={`/booking/${p.session.id}`} className="flex items-center gap-3 rounded-xl border bg-background/40 p-2 transition hover:border-primary/40">
+                  <Poster movie={p.session.movie} title={movieTitle(p.session.movie, lang)} className="w-10 shrink-0 rounded-md" />
+                  <span className="min-w-0">
+                    <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                      {p.now ? t.nowInHall : `${t.nextInHall} • ${formatTime(p.session.startsAt)}`}
+                    </span>
+                    <span className="block truncate text-sm font-semibold">{movieTitle(p.session.movie, lang)}</span>
+                  </span>
+                </Link>
+              );
+            })()}
             <p className="text-sm text-muted-foreground">{hallFeatures(h, lang)}</p>
             <p className="text-sm text-muted-foreground">{h.status === "luxury" ? t.luxuryTier : h.status === "wip" ? t.bookingClosed : t.standardPricing}</p>
             <div className="mt-auto grid grid-cols-2 gap-2">

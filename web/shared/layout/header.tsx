@@ -36,7 +36,7 @@ export async function Header() {
 
   // My Tickets: guests too (guest bookings live in this browser), but not the admin
   const links = [
-    { href: "/movies", label: t.movies },
+    { href: "/", label: t.movies },
     { href: "/halls", label: t.halls },
     ...(user?.role !== "admin" ? [{ href: "/tickets", label: t.myTickets }] : []),
     ...(user?.role === "admin" ? [{ href: "/admin", label: t.admin }] : []),

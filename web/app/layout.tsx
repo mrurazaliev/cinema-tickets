@@ -6,6 +6,8 @@ import { getLang } from "@/shared/lib/i18n/server";
 
 const body = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-body" });
 
+export const maxDuration = 60; // the free API may take up to a minute to wake up
+
 export const metadata: Metadata = {
   title: "KINO — cinema tickets",
 };

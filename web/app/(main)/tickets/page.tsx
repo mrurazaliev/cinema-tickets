@@ -71,7 +71,7 @@ export default async function MyTicketsPage({ searchParams }: Props) {
       {tickets.length === 0 && (
         <div className="rounded-2xl border bg-card p-10 text-center">
           <p className="text-muted-foreground">{t.noTickets}</p>
-          <Link href="/movies" className={buttonVariants({ className: "mt-4" })}>{t.getTicketsNow}</Link>
+          <Link href="/" className={buttonVariants({ className: "mt-4" })}>{t.getTicketsNow}</Link>
         </div>
       )}
 

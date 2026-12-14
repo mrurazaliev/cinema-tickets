@@ -29,7 +29,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <nav className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/movies" className="hover:text-foreground">{t.movies}</Link>/
+        <Link href="/" className="hover:text-foreground">{t.movies}</Link>/
         <Link href={`/movies/${movie.id}`} className="hover:text-foreground">{title}</Link>/
         <span className="text-foreground">{t.selectSeats}</span>
       </nav>

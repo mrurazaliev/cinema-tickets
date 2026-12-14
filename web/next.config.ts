@@ -7,7 +7,9 @@ const nextConfig: NextConfig = {
   // old addresses (bookmarks, shared links) -> the new pages; the query string is kept
   async redirects() {
     return [
-      { source: "/showtimes", destination: "/movies", permanent: true },
+      // no landing page: the movies list is the home page (/)
+      { source: "/movies", destination: "/", permanent: false },
+      { source: "/showtimes", destination: "/", permanent: true },
       { source: "/sessions/:id", destination: "/booking/:id", permanent: true },
       { source: "/my-tickets", destination: "/tickets", permanent: true },
     ];

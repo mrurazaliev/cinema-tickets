@@ -7,7 +7,7 @@ import { cn } from "@/shared/lib/utils";
 // top nav with the active page underlined in crimson
 export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
   const path = usePathname();
-  const isActive = (href: string) => (href === "/movies" ? ["/movies", "/booking", "/checkout"].some((p) => path.startsWith(p)) : path.startsWith(href));
+  const isActive = (href: string) => (href === "/" ? path === "/" || ["/movies", "/booking", "/checkout"].some((p) => path.startsWith(p)) : path.startsWith(href));
 
   return (
     <nav className="hidden h-16 items-stretch gap-1 text-sm md:flex">
