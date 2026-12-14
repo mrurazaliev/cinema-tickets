@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { ACCESS_COOKIE } from "./tokens";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 
@@ -8,9 +9,9 @@ export class ApiError extends Error {
   }
 }
 
-// Server-only fetch to our Node API. Sends the login token from the cookie.
+// Server-only fetch to our Node API. Sends the access token (JWT) from the cookie.
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const token = (await cookies()).get("token")?.value;
+  const token = (await cookies()).get(ACCESS_COOKIE)?.value;
 
   const res = await fetch(`${API}${path}`, {
     method: init.method ?? "GET",

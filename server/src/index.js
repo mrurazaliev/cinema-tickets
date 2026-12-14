@@ -4,6 +4,7 @@ import { join, basename } from 'node:path';
 import { routes } from './routes.js';
 import { setupDb, q } from './db.js';
 import { HttpError, readBody, send, matchPath } from './http.js';
+import { checkJwtConfig } from './auth.js';
 
 const port = Number(process.env.PORT ?? 4000);
 // one or more site addresses, comma separated: "https://kino.vercel.app,http://localhost:3000"
@@ -62,6 +63,13 @@ const server = createServer(async (req, res) => {
     send(res, 500, { message: 'Server error' });
   }
 });
+
+try {
+  checkJwtConfig();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 // create tables (and sample data on an empty database) before taking requests
 try {

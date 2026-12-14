@@ -2,6 +2,13 @@ export type Lang = "ru" | "tj" | "en";
 export const LANGS: Lang[] = ["ru", "tj", "en"];
 
 const ru = {
+  expired: "Срок брони истёк",
+  payAtCinema: "Оплата наличными на месте",
+  reservedUntil: "Бронь действует до",
+  noticeMoved: "Зал изменили: места {from} перенесены на {to}. Цена не изменилась.",
+  noticeCancelled: "Зал изменили, и места {from} больше нет. Свободных мест не осталось, поэтому бронь отменена.",
+  noticeBanner: "Есть изменения в ваших билетах: смотрите отметки ниже.",
+  hallChanged: "Зал сохранён. Брони перенесены на другие места: {moved}, отменены: {cancelled}. Клиенты увидят это в «Мои билеты».",
   movieTitle: "Название фильма",
   tomorrow: "Завтра",
   showtimesTickets: "Сеансы и билеты",
@@ -156,7 +163,7 @@ const ru = {
   phone: "Номер телефона",
   payNow: "Оплатить",
   bookNow: "Забронировать",
-  cashNote: "Оплатите в кассе не позднее чем за 30 минут до сеанса, иначе бронь снимется.",
+  cashNote: "Места останутся за вами до начала сеанса. Оплатите наличными в кассе перед сеансом.",
   demoNote: "Демо-оплата: деньги не списываются, данные карты нигде не сохраняются.",
   orderSummary: "Ваш заказ",
   err_cardNumber: "Введите 16 цифр номера карты",
@@ -241,6 +248,13 @@ const ru = {
 export type Dict = typeof ru;
 
 const tj: Dict = {
+  expired: "Мӯҳлати банд гузашт",
+  payAtCinema: "Пардохти нақд дар ҷой",
+  reservedUntil: "Банд то",
+  noticeMoved: "Толор тағйир ёфт: ҷойҳои {from} ба {to} иваз шуданд. Нарх тағйир наёфт.",
+  noticeCancelled: "Толор тағйир ёфт ва ҷойҳои {from} дигар нестанд. Ҷойи холӣ намонд, бинобар ин банд бекор шуд.",
+  noticeBanner: "Дар чиптаҳои шумо тағйирот ҳаст: нишонаҳои поёнро бинед.",
+  hallChanged: "Толор сабт шуд. Бандҳо ба ҷойҳои дигар гузаронида шуданд: {moved}, бекор шуданд: {cancelled}. Мизоҷон инро дар «Чиптаҳои ман» мебинанд.",
   movieTitle: "Номи филм",
   tomorrow: "Фардо",
   showtimesTickets: "Сеансҳо ва чиптаҳо",
@@ -395,7 +409,7 @@ const tj: Dict = {
   phone: "Рақами телефон",
   payNow: "Пардохт кардан",
   bookNow: "Банд кардан",
-  cashNote: "Дар касса на дертар аз 30 дақиқа пеш аз намоиш пардохт кунед, вагарна банд бекор мешавад.",
+  cashNote: "Ҷойҳо то оғози намоиш барои шумо мемонанд. Пеш аз намоиш дар касса нақд пардохт кунед.",
   demoNote: "Пардохти намоишӣ: пул гирифта намешавад, маълумоти корт нигоҳ дошта намешавад.",
   orderSummary: "Фармоиши шумо",
   err_cardNumber: "16 рақами кортро ворид кунед",
@@ -478,6 +492,13 @@ const tj: Dict = {
 };
 
 const en: Dict = {
+  expired: "Reservation expired",
+  payAtCinema: "Cash payment at the cinema",
+  reservedUntil: "Reserved until",
+  noticeMoved: "The hall was changed: seats {from} moved to {to}. The price is the same.",
+  noticeCancelled: "The hall was changed and seats {from} no longer exist. No free seats were left, so the booking was cancelled.",
+  noticeBanner: "Some of your tickets changed: see the notes below.",
+  hallChanged: "Hall saved. Bookings moved to other seats: {moved}, cancelled: {cancelled}. Clients will see this in My tickets.",
   movieTitle: "Movie title",
   tomorrow: "Tomorrow",
   showtimesTickets: "Showtimes & Tickets",
@@ -632,7 +653,7 @@ const en: Dict = {
   phone: "Phone number",
   payNow: "Pay",
   bookNow: "Book now",
-  cashNote: "Pay at the box office at least 30 minutes before the show, or the booking is cancelled.",
+  cashNote: "Your seats stay booked until the show starts. Pay cash at the box office before the show.",
   demoNote: "Demo payment: no money is charged and card details are not saved.",
   orderSummary: "Your order",
   err_cardNumber: "Enter the 16-digit card number",

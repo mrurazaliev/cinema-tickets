@@ -1,5 +1,8 @@
 import { q, transaction } from './db.js';
-import { hashPassword, checkPassword, newToken, publicUser } from './auth.js';
+import {
+  hashPassword, checkPassword, publicUser, signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken,
+  ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS, tooManyTries,
+} from './auth.js';
 import { HttpError } from './http.js';
 import { randomBytes } from 'node:crypto';
 
@@ -15,8 +18,11 @@ const MOVIE = `id, title, title_ru AS "titleRu",
 const GENRE = `id, name, name_ru AS "nameRu", name_tj AS "nameTj"`;
 const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
 const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
-const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, payment, created_at AS "createdAt"`;
+const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, payment, notice,
+  created_at AS "createdAt", CASE WHEN payment = '' THEN created_at + interval '1 day' END AS "expiresAt"`;
 const PAYMENTS = ['card', 'alif', 'dc', 'cash'];
+// paid online: can't be cancelled by the user. 'cash' = pay at the box office, the seats stay booked until the show
+const PAID_ONLINE = ['card', 'alif', 'dc'];
 
 // ---------- helpers ----------
 
@@ -43,6 +49,25 @@ function required(body, fields) {
   }
 }
 
+// "3-12" -> { row: 3, num: 12 }. Only this exact form is accepted, so one seat always has one name
+// ("03-12", "3-12.0" or "3-12-1" would otherwise slip past the "already taken" check).
+function parseSeat(seat, hall) {
+  const match = /^([1-9]\d*)-([1-9]\d*)$/.exec(String(seat));
+  const row = Number(match?.[1]);
+  const num = Number(match?.[2]);
+  if (!match || row > hall.rows || num > hall.seatsPerRow) throw new HttpError(400, `Seat ${seat} does not exist`);
+  return { row, num };
+}
+
+// unpaid reservations older than 1 day free their seats
+async function expireReservations(db) {
+  await q(
+    `UPDATE bookings SET status = 'expired'
+     WHERE status = 'active' AND payment = '' AND created_at < now() - interval '1 day'`,
+    [], db,
+  );
+}
+
 // VIP seats: every seat in a luxury hall, plus the last 2 rows of a normal hall (halls with 6+ rows)
 export function isVipSeat(hall, row) {
   return hall.status === 'luxury' || (hall.rows >= 6 && row > hall.rows - 2);
@@ -55,13 +80,14 @@ function seatPrice(session, hall, row = 1) {
 // adds movie, hall, prices and taken seats to each session (3 queries for the whole list)
 async function withDetails(sessions, db) {
   if (!sessions.length) return [];
+  await expireReservations(db);
   const ids = sessions.map((s) => s.id);
   const movies = await q(`SELECT ${MOVIE} FROM movies WHERE id = ANY($1)`, [sessions.map((s) => s.movieId)], db);
   const halls = await q(`SELECT ${HALL} FROM halls WHERE id = ANY($1)`, [sessions.map((s) => s.hallId)], db);
   const taken = await q(
     `SELECT session_id AS "sessionId", array_agg(seat) AS seats
      FROM bookings, unnest(seats) AS seat
-     WHERE session_id = ANY($1) AND status <> 'cancelled'
+     WHERE session_id = ANY($1) AND status = 'active'
      GROUP BY session_id`,
     [ids], db,
   );
@@ -81,6 +107,64 @@ async function withDetails(sessions, db) {
   });
 }
 
+// After a hall got smaller: give bookings on seats that are gone the nearest free seats of the same session,
+// or cancel the booking when there's no room. Saves a notice for the client either way.
+async function moveBookings(hall, bookings, db) {
+  const fits = (seat) => {
+    const [row, num] = seat.split('-').map(Number);
+    return row <= hall.rows && num <= hall.seatsPerRow;
+  };
+  let moved = 0;
+  let cancelled = 0;
+  const sessionIds = [...new Set(bookings.map((b) => b.sessionId))];
+  for (const sessionId of sessionIds) {
+    const list = bookings.filter((b) => b.sessionId === sessionId);
+    if (list.every((b) => b.seats.every(fits))) continue;
+
+    // free seats of the new layout = all seats minus seats kept by bookings that still fit
+    const taken = new Set(list.flatMap((b) => b.seats.filter(fits)));
+    const free = [];
+    for (let row = 1; row <= hall.rows; row++) {
+      for (let num = 1; num <= hall.seatsPerRow; num++) if (!taken.has(`${row}-${num}`)) free.push({ row, num });
+    }
+
+    for (const b of list) {
+      const lost = b.seats.filter((s) => !fits(s));
+      if (!lost.length) continue;
+      if (free.length < lost.length) {
+        // no room: cancel, and give its remaining seats to the next bookings
+        for (const s of b.seats.filter(fits)) {
+          const [row, num] = s.split('-').map(Number);
+          free.push({ row, num });
+        }
+        await q(`UPDATE bookings SET status = 'cancelled', notice = $2 WHERE id = $1`,
+          [b.id, { type: 'hall-cancelled', from: lost, at: new Date().toISOString() }], db);
+        cancelled++;
+        continue;
+      }
+      const to = lost.map((s) => {
+        const [row, num] = s.split('-').map(Number);
+        // nearest free seat: closest row first, then closest number
+        let best = 0;
+        for (let i = 1; i < free.length; i++) {
+          const a = free[i], c = free[best];
+          const da = Math.abs(a.row - row) * 1000 + Math.abs(a.num - num);
+          const dc = Math.abs(c.row - row) * 1000 + Math.abs(c.num - num);
+          if (da < dc) best = i;
+        }
+        const [seat] = free.splice(best, 1);
+        return `${seat.row}-${seat.num}`;
+      });
+      const seats = b.seats.map((s) => (fits(s) ? s : to[lost.indexOf(s)]));
+      // the price stays as paid, even if a new seat is VIP
+      await q('UPDATE bookings SET seats = $2, notice = $3 WHERE id = $1',
+        [b.id, seats, { type: 'hall-moved', from: lost, to, at: new Date().toISOString() }], db);
+      moved++;
+    }
+  }
+  return { moved, cancelled };
+}
+
 // adds full session (and user, for admins) to each booking
 async function withSession(bookings, { users = false } = {}) {
   const sessions = await withDetails(await q(`SELECT ${SESSION} FROM sessions WHERE id = ANY($1)`, [bookings.map((b) => b.sessionId)]));
@@ -92,15 +176,11 @@ async function withSession(bookings, { users = false } = {}) {
   }));
 }
 
-function tokenOf(req) {
-  return (req.headers.authorization ?? '').replace('Bearer ', '');
-}
-
+// "Authorization: Bearer <access token>" -> the user (read fresh, so a changed role or deleted user counts at once)
 async function needUser(req) {
-  const token = tokenOf(req);
-  const [user] = token
-    ? await q('SELECT u.id, u.name, u.email, u.role FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = $1', [token])
-    : [];
+  const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+  const payload = token ? verifyAccessToken(token) : null;
+  const [user] = payload ? await q('SELECT id, name, email, role FROM users WHERE id = $1', [toId(payload.sub)]) : [];
   if (!user) throw new HttpError(401, 'Login required');
   return user;
 }
@@ -111,10 +191,26 @@ async function needAdmin(req) {
   return user;
 }
 
-async function login(user) {
-  const token = newToken();
-  await q('INSERT INTO tokens (token, user_id) VALUES ($1, $2)', [token, user.id]);
-  return { token, user: publicUser(user) };
+// new access + refresh token pair (same shape as the task manager API)
+async function login(user, db) {
+  await q(`DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`, [], db); // tidy up old rows
+  const [record] = await q(
+    `INSERT INTO refresh_tokens (user_id, expires_at) VALUES ($1, now() + make_interval(secs => $2)) RETURNING id`,
+    [user.id, REFRESH_TTL_SECONDS], db,
+  );
+  return {
+    access_token: signAccessToken(user.id),
+    refresh_token: signRefreshToken(user.id, record.id),
+    expires_in: ACCESS_TTL_SECONDS,
+    refresh_expires_in: REFRESH_TTL_SECONDS,
+    user: publicUser(user),
+  };
+}
+
+// password guessing: 10 tries a minute per email. (Not per IP: every request comes from the Next.js server,
+// so all visitors share one IP here.)
+function limit(email) {
+  if (tooManyTries(`login|${email}`)) throw new HttpError(429, 'Too many tries, wait a minute');
 }
 
 // "https://www.youtube.com/watch?v=abc123DEF45", "youtu.be/abc123DEF45" or just "abc123DEF45" -> "abc123DEF45"
@@ -253,7 +349,9 @@ export const routes = {
 
   'POST /auth/login': async ({ body }) => {
     required(body, ['email', 'password']);
-    const [user] = await q('SELECT * FROM users WHERE email = $1', [String(body.email).toLowerCase().trim()]);
+    const email = String(body.email).toLowerCase().trim();
+    limit(email);
+    const [user] = await q('SELECT * FROM users WHERE email = $1', [email]);
     if (!user || !(await checkPassword(String(body.password), user.password))) {
       throw new HttpError(401, 'Wrong email or password');
     }
@@ -262,8 +360,32 @@ export const routes = {
 
   'GET /auth/me': async ({ req }) => needUser(req),
 
-  'POST /auth/logout': async ({ req }) => {
-    await q('DELETE FROM tokens WHERE token = $1', [tokenOf(req)]);
+  // { refresh_token } -> new pair. The old refresh token is revoked (rotation), so it works only once.
+  // 10 s of grace: the browser may open two pages at the same moment with the same old token,
+  // and the second one must not log the user out.
+  'POST /auth/refresh': async ({ body }) => {
+    required(body, ['refresh_token']);
+    const payload = verifyRefreshToken(String(body.refresh_token));
+    if (!payload?.jti) throw new HttpError(401, 'Invalid or expired refresh token');
+    return transaction(async (db) => {
+      const [row] = await q(
+        `UPDATE refresh_tokens SET revoked_at = coalesce(revoked_at, now())
+         WHERE id = $1 AND user_id = $2 AND expires_at > now()
+           AND (revoked_at IS NULL OR (revoked_at > now() - interval '10 seconds' AND NOT logged_out))
+         RETURNING user_id`,
+        [payload.jti, toId(payload.sub)], db,
+      );
+      if (!row) throw new HttpError(401, 'Refresh token has been revoked or expired');
+      const [user] = await q('SELECT id, name, email, role FROM users WHERE id = $1', [row.user_id], db);
+      if (!user) throw new HttpError(401, 'Invalid or expired refresh token');
+      return login(user, db);
+    });
+  },
+
+  // { refresh_token } -> revoked. The access token simply runs out (15 min).
+  'POST /auth/logout': async ({ body }) => {
+    const payload = body.refresh_token ? verifyRefreshToken(String(body.refresh_token)) : null;
+    if (payload?.jti) await q('UPDATE refresh_tokens SET revoked_at = coalesce(revoked_at, now()), logged_out = true WHERE id = $1', [payload.jti]);
     return { ok: true };
   },
 
@@ -272,6 +394,35 @@ export const routes = {
   ...crud('halls'),
   ...crud('genres'),
   ...crud('sessions'),
+
+  // hall edit (overrides plain PUT from crud). Upcoming bookings are protected:
+  // - a hall with bookings for upcoming sessions can't be closed for repair (wip)
+  // - if the hall gets smaller, bookings on seats that no longer exist move to the nearest free seats;
+  //   when there is no room left the booking is cancelled. Either way the client sees a notice in My tickets.
+  'PUT /halls/:id': async ({ req, params, body }) => {
+    await needAdmin(req);
+    const item = cleanHall(body);
+    return transaction(async (db) => {
+      const [old] = await q(`SELECT ${HALL} FROM halls WHERE id = $1 FOR UPDATE`, [toId(params.id)], db);
+      if (!old) throw new HttpError(404, 'Hall not found');
+      await expireReservations(db);
+      const bookings = await q(
+        `SELECT b.id, b.session_id AS "sessionId", b.seats FROM bookings b JOIN sessions s ON s.id = b.session_id
+         WHERE s.hall_id = $1 AND s.starts_at > now() AND b.status = 'active' ORDER BY b.id`,
+        [old.id], db,
+      );
+      if (item.status === 'wip' && old.status !== 'wip' && bookings.length) {
+        throw new HttpError(400, 'The hall has bookings for upcoming sessions, it can not be closed for repair');
+      }
+
+      const [hall] = await q(
+        `UPDATE halls SET name = $1, rows = $2, seats_per_row = $3, status = $4, features = $5 WHERE id = $6 RETURNING ${HALL}`,
+        [item.name, item.rows, item.seats_per_row, item.status, item.features, old.id], db,
+      );
+      const changes = await moveBookings(hall, bookings, db);
+      return { ...hall, ...changes };
+    });
+  },
 
   // sessions with movie + hall + taken seats (overrides plain GET from crud)
   'GET /sessions': async ({ query }) => {
@@ -318,10 +469,7 @@ export const routes = {
       if (!full.bookable) throw new HttpError(400, 'Session already started');
 
       for (const seat of seats) {
-        const [row, num] = seat.split('-').map(Number);
-        if (!(row >= 1 && row <= full.hall.rows && num >= 1 && num <= full.hall.seatsPerRow)) {
-          throw new HttpError(400, `Seat ${seat} does not exist`);
-        }
+        parseSeat(seat, full.hall);
         if (full.takenSeats.includes(seat)) throw new HttpError(409, `Seat ${seat} is already taken`);
       }
 
@@ -336,11 +484,13 @@ export const routes = {
 
   'GET /bookings/my': async ({ req }) => {
     const user = await needUser(req);
+    await expireReservations();
     return withSession(await q(`SELECT ${BOOKING} FROM bookings WHERE user_id = $1 ORDER BY id DESC`, [user.id]));
   },
 
   'GET /bookings': async ({ req }) => {
     await needAdmin(req);
+    await expireReservations();
     return withSession(await q(`SELECT ${BOOKING} FROM bookings ORDER BY id DESC`), { users: true });
   },
 
@@ -354,7 +504,7 @@ export const routes = {
       if (!session) throw new HttpError(404, 'Session not found');
       const [full] = await withDetails([session], db);
       const bookings = await q(
-        `SELECT ${BOOKING} FROM bookings WHERE session_id = $1 AND status <> 'cancelled' AND seats && $2::text[]`,
+        `SELECT ${BOOKING} FROM bookings WHERE session_id = $1 AND status = 'active' AND seats && $2::text[]`,
         [session.id, seats], db,
       );
       for (const b of bookings) {
@@ -373,13 +523,16 @@ export const routes = {
   'POST /bookings/:id/pay': async ({ req, params, body }) => {
     const user = await needUser(req);
     if (!PAYMENTS.includes(body.payment)) throw new HttpError(400, 'Unknown payment method');
+    await expireReservations();
     const booking = await findOne('bookings', params.id, 'Booking');
     if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
-    if (booking.status === 'cancelled') throw new HttpError(400, 'Booking is cancelled');
+    if (booking.status === 'expired') throw new HttpError(400, 'Reservation expired');
+    if (booking.status !== 'active') throw new HttpError(400, 'Booking is cancelled');
     if (booking.payment) throw new HttpError(400, 'Already paid');
     const [session] = await q(`SELECT ${SESSION} FROM sessions WHERE id = $1`, [booking.sessionId]);
     if (new Date(session.startsAt) <= new Date()) throw new HttpError(400, 'Session already started');
-    const [paid] = await q(`UPDATE bookings SET payment = $2 WHERE id = $1 RETURNING ${BOOKING}`, [booking.id, body.payment]);
+    const [paid] = await q(`UPDATE bookings SET payment = $2 WHERE id = $1 AND payment = '' RETURNING ${BOOKING}`, [booking.id, body.payment]);
+    if (!paid) throw new HttpError(400, 'Already paid');
     return paid;
   },
 
@@ -392,6 +545,10 @@ export const routes = {
       return { ok: true };
     }
     if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+    if (booking.status !== 'active') throw new HttpError(400, 'Booking is not active');
+    if (PAID_ONLINE.includes(booking.payment)) throw new HttpError(400, 'A paid booking can not be cancelled');
+    const [session] = await q(`SELECT starts_at AS "startsAt" FROM sessions WHERE id = $1`, [booking.sessionId]);
+    if (new Date(session.startsAt) <= new Date()) throw new HttpError(400, 'Session already started');
     await q(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [booking.id]);
     return { ok: true };
   },

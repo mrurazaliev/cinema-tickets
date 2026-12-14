@@ -50,14 +50,19 @@ export type User = {
   role: "user" | "admin";
 };
 
+// set when the admin made the hall smaller: seats moved, or booking cancelled (no room)
+export type BookingNotice = { type: "hall-moved" | "hall-cancelled"; from: string[]; to?: string[]; at: string };
+
 export type Booking = {
   id: number;
   sessionId: number;
   userId: number;
   seats: string[];
   total: number;
-  status?: "active" | "cancelled";
-  payment?: "card" | "alif" | "dc" | "cash" | ""; // "" = reserved, not paid
+  status?: "active" | "cancelled" | "expired"; // expired = reserved, not paid within 1 day
+  payment?: "card" | "alif" | "dc" | "cash" | ""; // "" = reserved, not paid; "cash" = pays at the box office
+  notice?: BookingNotice | null;
+  expiresAt?: string | null; // reservations only: unpaid after this time -> expired
   createdAt: string;
   session: Session;
   user?: User;

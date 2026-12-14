@@ -45,7 +45,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
               <TableCell><b>{formatTime(b.session.startsAt)}</b> <span className="text-muted-foreground">{formatDate(b.session.startsAt, lang)}</span></TableCell>
               <TableCell className="max-w-48 truncate text-xs">{b.seats.map(seatName).join(", ")}</TableCell>
               <TableCell>{b.total} TJS</TableCell>
-              <TableCell className="space-x-1"><StatusPill ok={b.status !== "cancelled"}>{b.status === "cancelled" ? t.cancelled : t.active}</StatusPill>{b.status !== "cancelled" && !b.payment && <StatusPill ok={false}>{t.notPaid}</StatusPill>}</TableCell>
+              <TableCell className="space-x-1"><StatusPill ok={b.status === "active"}>{b.status === "cancelled" ? t.cancelled : b.status === "expired" ? t.expired : t.active}</StatusPill>{b.status === "active" && !b.payment && <StatusPill ok={false}>{t.notPaid}</StatusPill>}{b.status === "active" && b.payment === "cash" && <StatusPill ok={false}>{t.payAtCinema}</StatusPill>}</TableCell>
               <TableCell><RowActions id={b.id} onDelete={deleteBooking} /></TableCell>
             </TableRow>
           ))}

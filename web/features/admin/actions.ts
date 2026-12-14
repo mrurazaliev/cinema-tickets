@@ -15,13 +15,16 @@ function fail(table: string, error: unknown, extra = ""): never {
 // Create (no id) or update (with id) one item, then go back to the list
 async function save(table: string, formData: FormData, body: Record<string, unknown>) {
   const id = formData.get("id");
+  let result: { moved?: number; cancelled?: number } = {};
   try {
-    await api(id ? `/${table}/${id}` : `/${table}`, { method: id ? "PUT" : "POST", body });
+    result = await api(id ? `/${table}/${id}` : `/${table}`, { method: id ? "PUT" : "POST", body });
   } catch (error) {
     fail(table, error, id ? `&edit=${id}` : "&modal=new");
   }
   revalidatePath("/", "layout");
-  redirect(`/admin/${table}`);
+  // hall made smaller: tell the admin how many bookings were moved / cancelled
+  const changed = result.moved || result.cancelled ? `?moved=${result.moved ?? 0}&cancelled=${result.cancelled ?? 0}` : "";
+  redirect(`/admin/${table}${changed}`);
 }
 
 async function remove(table: string, formData: FormData) {

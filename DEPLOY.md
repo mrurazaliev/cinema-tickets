@@ -21,6 +21,10 @@ You don't need to create tables. The API creates them and fills in the sample mo
 3. It asks for two values:
    - `DATABASE_URL`: the Neon string from step 1.
    - `WEB_ORIGIN`: put `http://localhost:3000` for now. You change it in step 4.
+
+   `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are made by Render itself (random values). If the service already
+   exists, add them by hand in **Environment**: two different random strings of 32+ characters, e.g. from
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`. Without them the API does not start.
 4. Click **Apply**. The first deploy takes 2 to 3 minutes.
 5. When it says **Live**, copy the address at the top, like `https://cinema-api-xxxx.onrender.com`.
 6. Check it: open `https://cinema-api-xxxx.onrender.com/health` in the browser. It should show `{"ok":true}`, and `/movies` should show the movie list.

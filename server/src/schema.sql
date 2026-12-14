@@ -8,10 +8,20 @@ CREATE TABLE IF NOT EXISTS users (
   password text NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tokens (
-  token   text PRIMARY KEY,
-  user_id integer NOT NULL REFERENCES users ON DELETE CASCADE
+-- refresh tokens: one row per issued token (its id is the JWT "jti"); revoked_at is set on logout / rotation.
+-- Access tokens are JWTs and are not stored.
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    integer NOT NULL REFERENCES users ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  logged_out boolean NOT NULL DEFAULT false, -- logout: no grace period
+  created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS refresh_tokens_user ON refresh_tokens (user_id);
+
+-- the old login tokens (before JWT): everyone logs in again once
+DROP TABLE IF EXISTS tokens;
 
 CREATE TABLE IF NOT EXISTS movies (
   id             serial PRIMARY KEY,
@@ -90,3 +100,8 @@ CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
 
 -- databases made before payments existed
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cash';
+
+-- unpaid reservations end after 1 day ('expired'); a hall change can move or cancel a booking ('notice' tells the client)
+ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
+ALTER TABLE bookings ADD CONSTRAINT bookings_status_check CHECK (status IN ('active', 'cancelled', 'expired'));
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notice jsonb;

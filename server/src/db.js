@@ -30,7 +30,7 @@ export async function transaction(work) {
 // Creates missing tables; fills them with sample data when the database is empty.
 // reset: true drops everything first (npm run seed).
 export async function setupDb({ reset = false } = {}) {
-  if (reset) await pool.query('DROP TABLE IF EXISTS uploads, movie_genres, genres, bookings, sessions, halls, movies, tokens, users CASCADE');
+  if (reset) await pool.query('DROP TABLE IF EXISTS uploads, movie_genres, genres, bookings, sessions, halls, movies, refresh_tokens, tokens, users CASCADE');
   await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
   const [{ count }] = await q('SELECT count(*)::int AS count FROM users');
   if (count === 0) await seed();
