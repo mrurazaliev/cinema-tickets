@@ -81,6 +81,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   function onPointerDown(e: React.PointerEvent) {
     if ((e.target as HTMLElement).closest("button")) return;
+    setHover(null); // tap on the floor hides the seat card
     drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -158,7 +159,8 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${fit * zoom})` }}>
             <motion.div
               ref={contentRef}
-              className="preserve-3d relative px-8 pb-10 pt-4"
+              // only the seats take clicks: in 3D the raised rows would otherwise cover the seats in front of them
+              className="preserve-3d pointer-events-none relative px-8 pb-10 pt-4"
               initial={false}
               animate={is3d ? { rotateX: 52, rotateZ: -10, y: 20 } : { rotateX: 0, rotateZ: 0, y: 0 }}
               transition={{ type: "spring", stiffness: 90, damping: 18 }}
@@ -187,7 +189,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                   const lift = is3d ? r * 5 + (vip && hall.status !== "luxury" ? 14 : 0) : 0;
                   let n = 0;
                   return (
-                    <div key={r} className="preserve-3d relative flex items-center gap-5" style={{ transform: `translateZ(${lift}px)` }}>
+                    <div key={r} className="preserve-3d pointer-events-none relative flex items-center gap-5" style={{ transform: `translateZ(${lift}px)` }}>
                       {is3d && <div className={cn("absolute -inset-x-3 -inset-y-1 -z-10 rounded-md", vip ? "bg-gold/[0.07]" : "bg-white/[0.025]")} style={{ transform: "translateZ(-1px)" }} />}
                       <span className="w-4 text-center text-xs font-semibold text-muted-foreground">{letter}</span>
                       {blocks(seatsPerRow).map((count, b) => (
@@ -210,7 +212,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                                 }}
                                 onPointerEnter={(e) => e.pointerType === "mouse" && showTip(seat, e.currentTarget)}
                                 className={cn(
-                                  "preserve-3d relative grid size-7 place-items-center rounded-md text-[10px] font-semibold transition-colors",
+                                  "preserve-3d pointer-events-auto relative grid size-7 place-items-center rounded-md text-[10px] font-semibold transition-colors",
                                   taken && "cursor-not-allowed bg-zinc-900 text-zinc-700",
                                   picked && "bg-primary text-white shadow-[0_0_16px_rgb(225_29_72/0.8)]",
                                   !taken && !picked && !vip && "bg-zinc-600 text-zinc-200 hover:bg-zinc-400",
@@ -363,15 +365,11 @@ function SeatTip({ hover, t, vip, price, picked, rows, seatsPerRow, imax, onClos
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.15 }}
-      className="pointer-events-auto absolute z-20 w-60 rounded-xl border border-white/15 bg-zinc-900/70 p-3 shadow-2xl backdrop-blur-xl"
+      className="pointer-events-none absolute z-20 w-60 rounded-xl border border-white/15 bg-zinc-900/70 p-3 shadow-2xl backdrop-blur-xl"
       style={{ left: `clamp(8px, ${hover.x - 120}px, calc(100% - 248px))`, top: below ? hover.y + 40 : hover.y - 10, translate: below ? undefined : "0 -100%" }}
-      onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="mb-2 flex items-center justify-between">
         <p className="text-sm font-semibold">{t.row} {rowLetter(row)} • {t.seat} {num}</p>
-        <button type="button" aria-label="Close" onClick={onClose} className="rounded p-0.5 text-muted-foreground hover:text-foreground">
-          <XIcon className="size-3.5" />
-        </button>
       </div>
       <div className="mb-2 flex items-center justify-between">
         <Badge variant={vip ? "gold" : "muted"}>{vip ? <><CrownIcon className="size-3" /> VIP</> : t.standard}</Badge>

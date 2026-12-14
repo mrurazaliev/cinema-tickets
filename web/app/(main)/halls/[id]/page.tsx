@@ -9,7 +9,7 @@ import { cn } from "@/shared/lib/utils";
 import { HallBadge } from "@/features/halls";
 import { Poster } from "@/features/movies";
 import { buttonVariants } from "@/shared/ui/button";
-import { ChevronLeft, ScreenIcon, SeatIcon, StarIcon } from "@/shared/ui/icons";
+import { ChevronLeft, ScreenIcon, SeatIcon, StarIcon, WrenchIcon } from "@/shared/ui/icons";
 import type { Hall, Session, Genre } from "@/shared/api/types";
 
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
@@ -50,6 +50,16 @@ export default async function HallPage({ params, searchParams }: Props) {
         <Link href="/halls" className="hover:text-foreground">{t.halls}</Link> / <span className="text-foreground">{t.hall} {hall.id} {hallName(hall, lang)}</span>
       </nav>
 
+      {hall.status === "wip" && (
+        <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-zinc-700 bg-zinc-900/80 p-4 text-sm">
+          <WrenchIcon className="mt-0.5 size-5 shrink-0 text-zinc-400" />
+          <div>
+            <p className="font-semibold">{t.underMaintenance}</p>
+            <p className="text-muted-foreground">{t.maintenance}. {t.bookingClosed}.</p>
+          </div>
+        </div>
+      )}
+
       <section className="grid gap-8 rounded-2xl border bg-card p-6 lg:grid-cols-[1fr_380px] lg:p-8">
         <div className="space-y-4">
           <span className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -57,13 +67,7 @@ export default async function HallPage({ params, searchParams }: Props) {
           </span>
           <h1 className="flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">
             {t.hall} {hall.id}: {hallName(hall, lang)}
-            {hall.status === "luxury" ? (
-              <span className="flex items-center gap-1 rounded-full border border-gold/50 bg-gold/10 px-2.5 py-0.5 text-sm font-medium text-gold">
-                <StarIcon className="size-3.5" /> {t.luxuryPrice}
-              </span>
-            ) : (
-              <HallBadge status={hall.status} t={t} full />
-            )}
+            <HallBadge status={hall.status} t={t} />
           </h1>
           <div className="flex flex-wrap gap-2 text-sm">
             <span className="flex items-center gap-2 rounded-lg border px-3 py-1.5">
@@ -141,7 +145,7 @@ export default async function HallPage({ params, searchParams }: Props) {
         </div>
       </section>
 
-      <div className="mb-4 mt-10 flex flex-wrap items-center gap-3">
+      <div id="showtimes" className="mb-4 mt-10 flex scroll-mt-20 flex-wrap items-center gap-3">
         <h2 className="text-xl font-bold">{t.upcomingInHall}</h2>
         <span className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground">
           {todayCount} {t.screeningsToday}
@@ -151,7 +155,7 @@ export default async function HallPage({ params, searchParams }: Props) {
         {days.map((d) => (
           <Link
             key={d}
-            href={`/halls/${hall.id}?day=${d}`}
+            href={`/halls/${hall.id}?day=${d}#showtimes`}
             className={cn("rounded-lg border px-3 py-1.5 text-sm", d === current ? "border-primary/60 bg-primary/15" : "hover:border-foreground/30")}
           >
             {d === today ? t.today : fmt(d, { weekday: "short" })}, {fmt(d, { month: "short", day: "numeric" })}

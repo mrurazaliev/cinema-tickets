@@ -33,7 +33,7 @@ export default async function HallsPage({ searchParams }: Props) {
 
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-4xl font-bold tracking-tight">
+          <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight md:text-4xl">
             {t.cinemaHalls}
             <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               {all.length} {t.hallsTotal}
@@ -64,11 +64,13 @@ export default async function HallsPage({ searchParams }: Props) {
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {halls.map((h) => (
-          <div key={h.id} className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
-            <h2 className="text-lg font-bold">
-              {t.hall} {String(h.id).padStart(2, "0")} — {hallName(h, lang)}
-            </h2>
-            <HallBadge status={h.status} t={t} full />
+          <div key={h.id} className={cn("flex flex-col gap-4 rounded-2xl border bg-card p-5 transition hover:border-white/15", h.status === "luxury" && "border-gold/25", h.status === "wip" && "opacity-80")}>
+            <div className="space-y-2">
+              <h2 className="text-base font-semibold">
+                {t.hall} {String(h.id).padStart(2, "0")} — {hallName(h, lang)}
+              </h2>
+              <HallBadge status={h.status} t={t} />
+            </div>
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <SeatIcon className="size-4" /> {h.rows * h.seatsPerRow} {t.seats_} • {h.rows} × {h.seatsPerRow} {t.grid}
             </p>
@@ -83,12 +85,17 @@ export default async function HallsPage({ searchParams }: Props) {
               <Link href={`/halls/${h.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 {h.status === "wip" ? t.viewDetails : t.viewLayout}
               </Link>
-              {isAdmin && h.status !== "wip" ? (
-                <Link href={`/admin/halls?edit=${h.id}`} className={cn(buttonVariants({ size: "sm" }), "bg-foreground text-background shadow-none hover:bg-foreground/90")}>
+              {isAdmin ? (
+                <Link href={`/admin/halls?edit=${h.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                   {t.manage}
                 </Link>
+              ) : h.status === "wip" ? (
+                // WIP: booking closed, the button is off
+                <span aria-disabled className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "pointer-events-none text-zinc-500")}>{t.bookingClosed}</span>
               ) : (
-                <span className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "pointer-events-none opacity-50")}>{t.manage}</span>
+                <Link href={`/halls/${h.id}#showtimes`} className={buttonVariants({ size: "sm" })}>
+                  {t.buyTickets}
+                </Link>
               )}
             </div>
           </div>
