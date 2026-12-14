@@ -299,6 +299,8 @@ const ru = {
   openSeatView: "Посмотреть из кресла",
   loadingHall: "Загружаем зал…",
   hallHint: "Тяните, чтобы повернуть зал. Нажмите на кресло, чтобы сесть в него.",
+  open3d: "Открыть зал в 3D",
+  tourHint: "Тяните, чтобы повернуть зал, колёсиком или двумя пальцами — приблизить. Нажмите на кресло, чтобы сесть.",
 };
 
 export type Dict = typeof ru;
@@ -601,6 +603,8 @@ const tj: Dict = {
   openSeatView: "Аз курсӣ дидан",
   loadingHall: "Толор бор мешавад…",
   hallHint: "Барои гардондани толор кашед. Барои нишастан ба курсӣ пахш кунед.",
+  open3d: "Толорро дар 3D кушоед",
+  tourHint: "Барои гардондан кашед, бо чарх ё ду ангушт наздик кунед. Барои нишастан ба курсӣ пахш кунед.",
 };
 
 const en: Dict = {
@@ -901,6 +905,8 @@ const en: Dict = {
   openSeatView: "See from the seat",
   loadingHall: "Loading the hall…",
   hallHint: "Drag to turn the hall. Tap a seat to sit in it.",
+  open3d: "Open the hall in 3D",
+  tourHint: "Drag to turn the hall, wheel or two fingers to zoom. Tap a chair to sit in it.",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };

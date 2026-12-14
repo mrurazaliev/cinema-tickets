@@ -8,7 +8,7 @@ import { useSessionQuery } from "../api";
 import { SeatView } from "./seat-view";
 import { blocks } from "../hall-layout";
 
-import type { SeatHover } from "./hall-3d";
+import type { HallControl, SeatHover } from "./hall-3d";
 
 // the 3D hall is heavy (three.js): loaded on the client only
 const Hall3D = dynamic(() => import("./hall-3d"), { ssr: false });
@@ -57,15 +57,16 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   useEffect(() => setZoom(startZoom()), []);
   // the real 3D hall; the drawn CSS hall stays as a fallback where WebGL doesn't work
   const [use3d, setUse3d] = useState(true);
-  const [resetKey, setResetKey] = useState(0);
-  // the 3D hall frames itself; zoom there starts at 1
-  useEffect(() => {
-    if (use3d) setZoom(window.innerWidth < 640 ? 1.3 : 1);
-  }, [use3d]);
+  // the 3D hall zooms itself (buttons, wheel, two fingers, pinch); the buttons talk to it through this
+  const hall3d = useRef<HallControl | null>(null);
+  const zoomStep = (dir: 1 | -1) => {
+    if (use3d) hall3d.current?.zoomBy(dir > 0 ? 1.25 : 0.8);
+    else setZoom((z) => (dir > 0 ? Math.min(ZOOM_MAX, +(z + 0.2).toFixed(2)) : Math.max(ZOOM_MIN, +(z - 0.2).toFixed(2))));
+  };
   const recenter = () => {
-    setZoom(use3d ? (window.innerWidth < 640 ? 1.3 : 1) : startZoom());
+    if (use3d) hall3d.current?.reset();
+    setZoom(startZoom());
     setPan({ x: 0, y: 0 });
-    setResetKey((k) => k + 1);
   };
 
   // fit the whole hall into the box, centred, with some room around it.
@@ -129,8 +130,44 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   useEffect(() => setHover(null), [zoom, pan.x, pan.y]);
   const focus = hover?.seat ?? selected.at(-1) ?? null;
 
-  // "sit down": picking a seat opens the hall from that seat
-  const [pov, setPov] = useState<string | null>(null);
+  // "sit down": picking a seat opens the hall from that seat, on the whole screen
+  const [pov, setPovState] = useState<string | null>(null);
+  const [fakeFull, setFakeFull] = useState(false); // phones without the Fullscreen API (iPhone): a fixed overlay instead
+  function enterFull() {
+    const box = boxRef.current;
+    if (!box || document.fullscreenElement) return;
+    if (box.requestFullscreen && document.fullscreenEnabled) box.requestFullscreen({ navigationUI: "hide" }).catch(() => setFakeFull(true));
+    else setFakeFull(true);
+  }
+  function exitFull() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setFakeFull(false);
+  }
+  function setPov(seat: string | null) {
+    if (seat && use3d) enterFull(); // called right in the click, so the browser allows it
+    if (!seat) exitFull();
+    setPovState(seat);
+  }
+  // leaving full screen (Esc, the phone's back gesture) also leaves the seat
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setPovState(null);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  useEffect(() => {
+    if (!fakeFull) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPov(null);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fakeFull]);
   function pick(seat: string, el: HTMLElement) {
     const wasPicked = selected.includes(seat);
     toggle(session.id, seat);
@@ -174,7 +211,10 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           onPointerUp={use3d ? undefined : endDrag}
           onPointerCancel={use3d ? undefined : endDrag}
           onPointerLeave={() => !use3d && !drag.current && setHover(null)}
-          className="relative h-[440px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[560px]"
+          className={cn(
+            "relative h-[440px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[560px] [&:fullscreen]:rounded-none",
+            fakeFull && "fixed inset-0 z-[100] h-[100dvh] rounded-none sm:h-[100dvh]",
+          )}
         >
           {/* legend and controls sit on top of the hall, so they never scroll away from it */}
           <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent p-3 pb-6 [&_button]:pointer-events-auto", pov && use3d && "hidden")}>
@@ -186,8 +226,8 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
               {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
             </div>
             <div className="flex rounded-lg border bg-background p-0.5">
-              <IconBtn label={t.zoomIn} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.2).toFixed(2)))}><ZoomInIcon className="size-4" /></IconBtn>
-              <IconBtn label={t.zoomOut} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.2).toFixed(2)))}><ZoomOutIcon className="size-4" /></IconBtn>
+              <IconBtn label={t.zoomIn} onClick={() => zoomStep(1)}><ZoomInIcon className="size-4" /></IconBtn>
+              <IconBtn label={t.zoomOut} onClick={() => zoomStep(-1)}><ZoomOutIcon className="size-4" /></IconBtn>
             </div>
             <button type="button" onClick={recenter} className="flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-accent">
               <FocusIcon className="size-3.5" /> {t.recenter}
@@ -205,8 +245,9 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                 imax={imax}
                 title={title}
                 view={pov}
-                zoom={zoom}
-                resetKey={resetKey}
+                poster={movie.poster || undefined}
+                startZoom={typeof window !== "undefined" && window.innerWidth < 640 ? 1.3 : 1}
+                control={hall3d}
                 ticket={ticketFor}
                 onPick={povSeat}
                 onHover={onHover3d}
@@ -315,6 +356,11 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                 ) : (
                   <Button size="sm" className="pointer-events-auto" onClick={() => toggle(session.id, pov)}>
                     <CheckIcon className="size-3.5" /> {t.pickThisSeat}
+                  </Button>
+                )}
+                {selected.length > 0 && (
+                  <Button size="lg" className="pointer-events-auto" onClick={() => { exitFull(); confirm(); }} disabled={pending}>
+                    {t.confirmBooking} • {total} TJS <ArrowRight className="size-4" />
                   </Button>
                 )}
                 <p className="text-center text-[11px] text-white/60">{t.povHint}</p>

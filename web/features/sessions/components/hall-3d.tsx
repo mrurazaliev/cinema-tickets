@@ -21,9 +21,11 @@ type Props = {
   vipRow: (row: number) => boolean;
   imax: boolean;
   title: string;
+  poster?: string; // shown on the big screen
+  showTicket?: boolean; // the ticket comes up on the screen once seated (default true)
   view: string | null; // null = from above, else the seat the camera sits in
-  zoom: number; // 1 = whole hall
-  resetKey: number; // change it to turn the hall back to the start
+  startZoom?: number; // 1 = whole hall
+  control?: React.RefObject<HallControl | null>; // zoom buttons and "recenter" from outside
   ticket: (seat: string) => TicketLines;
   onPick: (seat: string) => void;
   onHover: (hover: SeatHover) => void;
@@ -41,12 +43,11 @@ const WHITE = new THREE.Color("#ffffff");
 type Api = {
   setView: (seat: string | null) => void;
   paint: (taken: string[], selected: string[]) => void;
-  setZoom: (z: number) => void;
-  reset: () => void;
 };
+export type HallControl = { zoomBy: (factor: number) => void; reset: () => void };
 
 export default function Hall3D(props: Props) {
-  const { rows, seatsPerRow, imax, title, view, zoom, resetKey, taken, selected } = props;
+  const { rows, seatsPerRow, imax, title, poster, view, control, taken, selected } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const live = useRef(props);
@@ -87,6 +88,20 @@ export default function Hall3D(props: Props) {
     const canvas = document.createElement("canvas");
     canvas.width = 2048;
     canvas.height = Math.round(2048 / (screenW / screenH));
+    // the movie's poster on the screen (loaded with CORS so WebGL may use it; without it the title stays)
+    let picture: HTMLImageElement | null = null;
+    if (poster) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        picture = img;
+        if (!mode.seat || dimTarget === 0 || live.current.showTicket === false) drawIdleScreen(canvas, title, imax, picture);
+        else drawTicketScreen(canvas, live.current.ticket(mode.seat.seat), imax, picture);
+        screenTex.needsUpdate = true;
+        requestRender();
+      };
+      img.src = poster;
+    }
     const screenTex = new THREE.CanvasTexture(canvas);
     screenTex.colorSpace = THREE.SRGBColorSpace;
     screenTex.wrapS = THREE.RepeatWrapping;
@@ -95,7 +110,7 @@ export default function Hall3D(props: Props) {
     const screen = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, screenH, 64, 1, true, Math.PI - arc / 2, arc), screenMat);
     screen.position.set(0, screenY, radius + 0.6);
     scene.add(screen);
-    drawIdleScreen(canvas, title, imax);
+    drawIdleScreen(canvas, title, imax, picture);
     screenTex.needsUpdate = true;
     const glowTex = glowTexture("200,220,255");
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(screenW * 1.25, screenH * 1.5), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.5, toneMapped: false }));
@@ -255,16 +270,26 @@ export default function Hall3D(props: Props) {
     }
 
     // ---------- camera ----------
-    // from above: orbit around the middle of the hall
-    const orbit = { yaw: 0, pitch: 0.78, zoom: 1, baseDist: 10 };
-    function overviewPose() {
-      const dist = orbit.baseDist / orbit.zoom;
+    // Everything the user moves sets a target; the camera eases toward it every frame (smooth, with a little inertia).
+    const ORBIT_PITCH = 0.78;
+    const orbit = { yaw: 0, pitch: ORBIT_PITCH, zoom: 1, baseDist: 10 };
+    const orbitT = { yaw: 0, pitch: ORBIT_PITCH, zoom: 1 };
+    const look = { yaw: 0, pitch: 0, zoom: 1 }; // seated: turning the head and zooming in
+    const lookT = { yaw: 0, pitch: 0, zoom: 1 };
+    const vel = { x: 0, y: 0 }; // inertia after a drag
+    const LIMITS = { yaw: 0.9, pitchMin: 0.35, pitchMax: 1.4, zoomMin: 0.6, zoomMax: 2.6, headYaw: 1.1, headUp: 0.35, headDown: -0.45, seatZoomMax: 2.2 };
+    const clamp = THREE.MathUtils.clamp;
+    let fovOverview = 55;
+    let fovSeat = 66;
+
+    function overviewPose(o = orbit) {
+      const dist = orbit.baseDist / o.zoom;
       const pos = new THREE.Vector3(
-        hallMid.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * dist,
-        hallMid.y + Math.sin(orbit.pitch) * dist,
-        hallMid.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * dist,
+        hallMid.x + Math.sin(o.yaw) * Math.cos(o.pitch) * dist,
+        hallMid.y + Math.sin(o.pitch) * dist,
+        hallMid.z + Math.cos(o.yaw) * Math.cos(o.pitch) * dist,
       );
-      return { pos, look: hallMid.clone().add(new THREE.Vector3(0, 0, -2.2)) };
+      return { pos, look: hallMid.clone().add(new THREE.Vector3(0, 0, -2.2)), fov: fovOverview };
     }
     function eyeOf(s: SeatSpot) {
       return new THREE.Vector3(s.x, s.y + HALL.eye, s.z + 0.12);
@@ -274,9 +299,8 @@ export default function Hall3D(props: Props) {
     }
 
     let mode: { seat: SeatSpot | null } = { seat: null };
-    let yaw = 0;
-    let pitch = 0;
-    let flight: { start: number; dur: number; from: { pos: THREE.Vector3; look: THREE.Vector3 }; to: { pos: THREE.Vector3; look: THREE.Vector3 }; lift: number; done?: () => void } | null = null;
+    type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number };
+    let flight: { start: number; dur: number; from: Pose; to: Pose; lift: number; done?: () => void } | null = null;
     let dim = 0; // 0 = house lights on, 1 = down for the show
     let dimTarget = 0;
     const lookNow = new THREE.Vector3();
@@ -286,9 +310,10 @@ export default function Hall3D(props: Props) {
       camera.getWorldDirection(dir);
       return camera.position.clone().add(dir.multiplyScalar(10));
     }
-    function flyTo(to: { pos: THREE.Vector3; look: THREE.Vector3 }, dur: number, done?: () => void) {
-      const from = { pos: camera.position.clone(), look: currentLook() };
+    function flyTo(to: Pose, dur: number, done?: () => void) {
+      const from = { pos: camera.position.clone(), look: currentLook(), fov: camera.fov };
       flight = { start: performance.now(), dur, from, to, lift: from.pos.distanceTo(to.pos) > 3 ? 1.4 : 0.25, done };
+      vel.x = vel.y = 0;
       requestRender();
     }
     function cutaway(on: boolean) {
@@ -301,40 +326,62 @@ export default function Hall3D(props: Props) {
       setHovered(null);
       live.current.onHover(null);
       if (!s) {
-        // leave the seat: lights up, plain screen, fly up
+        // leave the seat: lights up, plain screen, fly up to where the hall was left
         mode = { seat: null };
         dimTarget = 0;
-        drawIdleScreen(canvas, title, imax);
+        drawIdleScreen(canvas, title, imax, picture);
         screenTex.needsUpdate = true;
         cutaway(true);
-        flyTo(overviewPose(), 1300);
+        Object.assign(orbit, orbitT);
+        flyTo(overviewPose(), 1400);
         return;
       }
       const wasSeated = !!mode.seat;
       mode = { seat: s };
-      yaw = 0;
-      pitch = 0;
+      Object.assign(look, { yaw: 0, pitch: 0, zoom: 1 });
+      Object.assign(lookT, look);
       cutaway(true);
-      drawIdleScreen(canvas, title, imax);
+      drawIdleScreen(canvas, title, imax, picture);
       screenTex.needsUpdate = true;
       dimTarget = 0;
-      flyTo({ pos: eyeOf(s), look: seatLook(s) }, wasSeated ? 900 : 1800, () => {
+      flyTo({ pos: eyeOf(s), look: seatLook(s), fov: fovSeat }, wasSeated ? 1000 : 1900, () => {
         // sitting down: walls close in, lights go down, the ticket comes up on the screen
         cutaway(false);
         dimTarget = 1;
-        drawTicketScreen(canvas, live.current.ticket(s.seat), imax);
+        if (live.current.showTicket !== false) drawTicketScreen(canvas, live.current.ticket(s.seat), imax, picture);
         screenTex.needsUpdate = true;
         requestRender();
       });
+    }
+
+    function setFov(f: number) {
+      if (Math.abs(camera.fov - f) > 0.01) {
+        camera.fov = f;
+        camera.updateProjectionMatrix();
+      }
     }
 
     let frame = 0;
     function requestRender() {
       if (!frame) frame = requestAnimationFrame(draw);
     }
+    const ease = (a: number, b: number, k = 0.16) => a + (b - a) * k;
     function draw(now: number) {
       frame = 0;
       let again = false;
+      // inertia keeps the turn going a moment after the finger lets go
+      if (!press && (Math.abs(vel.x) > 1e-4 || Math.abs(vel.y) > 1e-4)) {
+        if (mode.seat) {
+          lookT.yaw = clamp(lookT.yaw + vel.x, -LIMITS.headYaw, LIMITS.headYaw);
+          lookT.pitch = clamp(lookT.pitch + vel.y, LIMITS.headDown, LIMITS.headUp);
+        } else {
+          orbitT.yaw = clamp(orbitT.yaw + vel.x, -LIMITS.yaw, LIMITS.yaw);
+          orbitT.pitch = clamp(orbitT.pitch + vel.y, LIMITS.pitchMin, LIMITS.pitchMax);
+        }
+        vel.x *= 0.9;
+        vel.y *= 0.9;
+        again = true;
+      }
       if (flight) {
         const k = flight.dur ? Math.min(1, (now - flight.start) / flight.dur) : 1;
         const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
@@ -342,24 +389,41 @@ export default function Hall3D(props: Props) {
         camera.position.y += Math.sin(Math.PI * e) * flight.lift;
         lookNow.lerpVectors(flight.from.look, flight.to.look, e);
         camera.lookAt(lookNow);
+        setFov(flight.from.fov + (flight.to.fov - flight.from.fov) * e);
         if (k >= 1) {
           const done = flight.done;
           flight = null;
           done?.();
         } else again = true;
       } else if (mode.seat) {
+        let moving = false;
+        for (const key of ["yaw", "pitch", "zoom"] as const) {
+          look[key] = ease(look[key], lookT[key]);
+          if (Math.abs(look[key] - lookT[key]) > 1e-4) moving = true;
+          else look[key] = lookT[key];
+        }
         camera.position.copy(eyeOf(mode.seat));
         camera.lookAt(seatLook(mode.seat));
-        camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw);
-        camera.rotateX(pitch);
+        camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), look.yaw);
+        camera.rotateX(look.pitch);
+        setFov(fovSeat / look.zoom);
+        again ||= moving;
       } else {
+        let moving = false;
+        for (const key of ["yaw", "pitch", "zoom"] as const) {
+          orbit[key] = ease(orbit[key], orbitT[key]);
+          if (Math.abs(orbit[key] - orbitT[key]) > 1e-4) moving = true;
+          else orbit[key] = orbitT[key];
+        }
         const p = overviewPose();
         camera.position.copy(p.pos);
         camera.lookAt(p.look);
+        setFov(fovOverview);
+        again ||= moving;
       }
       // lights fade smoothly
       if (Math.abs(dim - dimTarget) > 0.01) {
-        dim += (dimTarget - dim) * 0.08;
+        dim += (dimTarget - dim) * 0.06;
         again = true;
       } else dim = dimTarget;
       const lit = 1 - dim * 0.8;
@@ -376,29 +440,27 @@ export default function Hall3D(props: Props) {
       if (!w || !h) return;
       renderer.setSize(w, h);
       camera.aspect = w / h;
-      camera.fov = w / h < 0.9 ? 75 : 55;
-      camera.updateProjectionMatrix();
+      fovOverview = w / h < 0.9 ? 75 : 55;
+      fovSeat = w / h < 0.9 ? 80 : 66;
       // from above the whole hall fits, with a little room around it
-      const half = THREE.MathUtils.degToRad(camera.fov / 2);
+      const half = THREE.MathUtils.degToRad(fovOverview / 2);
       const needW = (width * 1.08) / (2 * Math.tan(half) * camera.aspect);
       const needD = (depth * 0.95) / (2 * Math.tan(half));
       orbit.baseDist = (Math.max(needW, needD) + topFloor) * 0.9;
-      if (mode.seat) camera.fov = w / h < 0.9 ? 80 : 66;
+      if (!flight) setFov(mode.seat ? fovSeat / look.zoom : fovOverview);
       camera.updateProjectionMatrix();
       requestRender();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(host);
-    resize();
 
-    // ---------- pointer ----------
+    // ---------- pointer: drag to turn, wheel / two fingers / pinch to zoom, tap a seat ----------
     const el = renderer.domElement;
     const ray = new THREE.Raycaster();
     const seatAt = (x: number, y: number) => {
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
-      const hits = ray.intersectObjects([cushion, back, arms], false);
-      const hit = hits[0];
+      const hit = ray.intersectObjects([cushion, back, arms], false)[0];
       if (hit?.instanceId == null) return null;
       const i = hit.object === arms ? Math.floor(hit.instanceId / 2) : hit.instanceId;
       return spots[i];
@@ -407,12 +469,42 @@ export default function Hall3D(props: Props) {
       const p = new THREE.Vector3(s.x, s.y + 1.25, s.z + 0.2).project(camera);
       return { seat: s.seat, x: ((p.x + 1) / 2) * el.clientWidth, y: ((1 - p.y) / 2) * el.clientHeight };
     }
-    let press: { x: number; y: number; yaw: number; pitch: number; oyaw: number; opitch: number; moved: boolean; pointers: number } | null = null;
+    function zoomBy(f: number) {
+      if (mode.seat) lookT.zoom = clamp(lookT.zoom * f, 1, LIMITS.seatZoomMax);
+      else orbitT.zoom = clamp(orbitT.zoom * f, LIMITS.zoomMin, LIMITS.zoomMax);
+      live.current.onHover(null);
+      requestRender();
+    }
+
+    const pointers = new Map<number, { x: number; y: number }>();
+    let press: { x: number; y: number; lx: number; ly: number; moved: boolean } | null = null;
+    let pinch: { dist: number; orbitZoom: number; seatZoom: number } | null = null;
+    const spread = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     const onDown = (e: PointerEvent) => {
-      press = { x: e.clientX, y: e.clientY, yaw, pitch, oyaw: orbit.yaw, opitch: orbit.pitch, moved: false, pointers: 1 };
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       el.setPointerCapture(e.pointerId);
+      vel.x = vel.y = 0;
+      if (pointers.size === 2) {
+        pinch = { dist: spread(), orbitZoom: orbitT.zoom, seatZoom: lookT.zoom };
+        if (press) press.moved = true; // a pinch is never a tap
+        return;
+      }
+      press = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
     };
     const onMove = (e: PointerEvent) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        if (flight) return;
+        const ratio = spread() / pinch.dist;
+        if (mode.seat) lookT.zoom = clamp(pinch.seatZoom * ratio, 1, LIMITS.seatZoomMax);
+        else orbitT.zoom = clamp(pinch.orbitZoom * ratio, LIMITS.zoomMin, LIMITS.zoomMax);
+        live.current.onHover(null);
+        requestRender();
+        return;
+      }
       if (!press) {
         // hover from above (mouse only)
         if (mode.seat || flight || e.pointerType !== "mouse") return;
@@ -424,60 +516,89 @@ export default function Hall3D(props: Props) {
         return;
       }
       if (flight) return;
-      const dx = e.clientX - press.x;
-      const dy = e.clientY - press.y;
-      if (Math.abs(dx) + Math.abs(dy) > 5) press.moved = true;
+      if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 5) press.moved = true;
       if (!press.moved) return;
+      const dx = e.clientX - press.lx;
+      const dy = e.clientY - press.ly;
+      press.lx = e.clientX;
+      press.ly = e.clientY;
       if (mode.seat) {
-        yaw = THREE.MathUtils.clamp(press.yaw + dx * 0.0045, -1.1, 1.1);
-        pitch = THREE.MathUtils.clamp(press.pitch + dy * 0.0035, -0.45, 0.35);
+        vel.x = dx * 0.0045;
+        vel.y = dy * 0.0035;
+        lookT.yaw = clamp(lookT.yaw + vel.x, -LIMITS.headYaw, LIMITS.headYaw);
+        lookT.pitch = clamp(lookT.pitch + vel.y, LIMITS.headDown, LIMITS.headUp);
       } else {
-        orbit.yaw = THREE.MathUtils.clamp(press.oyaw - dx * 0.005, -0.9, 0.9);
-        orbit.pitch = THREE.MathUtils.clamp(press.opitch + dy * 0.004, 0.45, 1.35);
+        vel.x = -dx * 0.005;
+        vel.y = dy * 0.004;
+        orbitT.yaw = clamp(orbitT.yaw + vel.x, -LIMITS.yaw, LIMITS.yaw);
+        orbitT.pitch = clamp(orbitT.pitch + vel.y, LIMITS.pitchMin, LIMITS.pitchMax);
         live.current.onHover(null);
       }
       requestRender();
     };
     const onUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pinch) {
+        if (pointers.size < 2) pinch = null;
+        if (pointers.size === 0) press = null;
+        vel.x = vel.y = 0;
+        return;
+      }
       const p = press;
       press = null;
+      requestRender(); // let the inertia run
       if (!p || p.moved || flight) return;
+      vel.x = vel.y = 0;
       const s = seatAt(e.clientX, e.clientY);
       if (s && !takenSet.has(s.seat)) live.current.onPick(s.seat);
+    };
+    const onCancel = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      press = null;
     };
     const onLeave = () => {
       if (press || mode.seat) return;
       setHovered(null);
       live.current.onHover(null);
     };
+    // mouse wheel and two-finger trackpad scroll zoom; a trackpad pinch arrives as a wheel with ctrlKey
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (flight) return;
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomBy(Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0015)));
+    };
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", () => (press = null));
+    el.addEventListener("pointercancel", onCancel);
     el.addEventListener("pointerleave", onLeave);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    resize();
 
     cutaway(true);
     const start = overviewPose();
     camera.position.copy(start.pos);
     camera.lookAt(start.look);
-    api.current = {
-      setView,
-      paint,
-      setZoom: (z) => {
-        orbit.zoom = z;
-        if (!mode.seat) requestRender();
-      },
+    api.current = { setView, paint };
+    if (control) control.current = {
+      zoomBy,
       reset: () => {
-        orbit.yaw = 0;
-        orbit.pitch = 0.78;
-        if (!mode.seat) requestRender();
+        Object.assign(orbitT, { yaw: 0, pitch: ORBIT_PITCH, zoom: live.current.startZoom ?? 1 });
+        lookT.yaw = lookT.pitch = 0;
+        lookT.zoom = 1;
+        requestRender();
       },
     };
+    orbitT.zoom = orbit.zoom = live.current.startZoom ?? 1;
 
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();
       api.current = null;
+      if (control) control.current = null;
+      el.removeEventListener("wheel", onWheel);
       scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
       pickGlows.children.forEach((g) => (g as THREE.Mesh).geometry.dispose());
       mats.forEach((m) => m.dispose());
@@ -486,24 +607,56 @@ export default function Hall3D(props: Props) {
       renderer.dispose();
       el.remove();
     };
-  }, [rows, seatsPerRow, imax, title]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, seatsPerRow, imax, title, poster]);
 
   useEffect(() => api.current?.paint(taken, selected), [taken, selected, rows, seatsPerRow, imax, title]);
   useEffect(() => api.current?.setView(view), [view, rows, seatsPerRow, imax, title]);
-  useEffect(() => api.current?.setZoom(zoom), [zoom, rows, seatsPerRow, imax, title]);
-  const firstReset = useRef(true);
-  useEffect(() => {
-    if (firstReset.current) firstReset.current = false;
-    else api.current?.reset();
-  }, [resetKey]);
 
   return <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />;
 }
 
 // ---------- screen pictures ----------
 
-function drawIdleScreen(c: HTMLCanvasElement, title: string, imax: boolean) {
+// a blurred, darkened copy of the poster filling the screen, behind everything else
+function pictureBackdrop(g: CanvasRenderingContext2D, c: HTMLCanvasElement, img: HTMLImageElement, light: number) {
+  const scale = Math.max(c.width / img.width, c.height / img.height) * 1.1;
+  g.save();
+  g.filter = `blur(${Math.round(c.height * 0.04)}px) brightness(${light})`;
+  g.drawImage(img, (c.width - img.width * scale) / 2, (c.height - img.height * scale) / 2, img.width * scale, img.height * scale);
+  g.restore();
+}
+
+function drawIdleScreen(c: HTMLCanvasElement, title: string, imax: boolean, img: HTMLImageElement | null) {
   const g = c.getContext("2d")!;
+  if (img) {
+    // poster on the screen: blurred backdrop, the poster itself and the title next to it
+    pictureBackdrop(g, c, img, 0.55);
+    const h = c.height * 0.84;
+    const w = (img.width / img.height) * h;
+    const x = c.width * 0.3 - w / 2;
+    const y = (c.height - h) / 2;
+    g.save();
+    g.shadowColor = "rgba(0,0,0,0.6)";
+    g.shadowBlur = 40;
+    g.drawImage(img, x, y, w, h);
+    g.restore();
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillStyle = "rgba(255,255,255,0.92)";
+    let size = c.height * 0.11;
+    const maxW = c.width * 0.5;
+    g.font = `800 ${Math.round(size)}px system-ui, sans-serif`;
+    while (g.measureText(title.toUpperCase()).width > maxW && size > c.height * 0.045) {
+      size -= 4;
+      g.font = `800 ${Math.round(size)}px system-ui, sans-serif`;
+    }
+    g.fillText(title.toUpperCase(), c.width * 0.45, c.height * 0.46);
+    g.font = `700 ${Math.round(c.height * 0.05)}px system-ui, sans-serif`;
+    g.fillStyle = "rgba(244,63,94,0.95)";
+    g.fillText(imax ? "KINO • IMAX" : "KINO", c.width * 0.45, c.height * 0.6);
+    return;
+  }
   const grad = g.createLinearGradient(0, 0, 0, c.height);
   grad.addColorStop(0, "#f4f4f5");
   grad.addColorStop(1, "#d4d4d8");
@@ -526,15 +679,18 @@ function drawIdleScreen(c: HTMLCanvasElement, title: string, imax: boolean) {
 }
 
 // the ticket for the seat, shown big on the screen once you sit down (like the end of a trailer)
-function drawTicketScreen(c: HTMLCanvasElement, t: TicketLines, imax: boolean) {
+function drawTicketScreen(c: HTMLCanvasElement, t: TicketLines, imax: boolean, img: HTMLImageElement | null) {
   const g = c.getContext("2d")!;
   const W = c.width;
   const H = c.height;
-  const bg = g.createRadialGradient(W / 2, H / 2, H * 0.1, W / 2, H / 2, W * 0.6);
-  bg.addColorStop(0, "#2a2a31");
-  bg.addColorStop(1, "#0c0c0f");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, W, H);
+  if (img) pictureBackdrop(g, c, img, 0.35);
+  else {
+    const bg = g.createRadialGradient(W / 2, H / 2, H * 0.1, W / 2, H / 2, W * 0.6);
+    bg.addColorStop(0, "#2a2a31");
+    bg.addColorStop(1, "#0c0c0f");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+  }
   // ticket card
   const tw = W * 0.68;
   const th = H * 0.62;

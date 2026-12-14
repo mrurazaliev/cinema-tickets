@@ -4,7 +4,7 @@ import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
 import { getT } from "@/shared/lib/i18n/server";
-import { HallBadge, HallPreview } from "@/features/halls";
+import { HallBadge, HallPreview, HallTour } from "@/features/halls";
 import { buttonVariants } from "@/shared/ui/button";
 import { LinkMenu } from "@/shared/ui/menu";
 import { FilterIcon, PlusIcon, SearchIcon, SeatIcon } from "@/shared/ui/icons";
@@ -74,11 +74,13 @@ export default async function HallsPage({ searchParams }: Props) {
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <SeatIcon className="size-4" /> {h.rows * h.seatsPerRow} {t.seats_} • {h.rows} × {h.seatsPerRow} {t.grid}
             </p>
-            <HallPreview
-              hall={h}
-              label={h.name.includes("IMAX") ? "IMAX SCREEN" : h.status === "luxury" ? "VIP SCREEN" : t.screen.toUpperCase()}
-              note={h.status === "wip" ? t.underMaintenance : undefined}
-            />
+            <HallTour hall={h} title={hallLabel(h, lang, t.hall)} t={t}>
+              <HallPreview
+                hall={h}
+                label={h.name.includes("IMAX") ? "IMAX SCREEN" : h.status === "luxury" ? "VIP SCREEN" : t.screen.toUpperCase()}
+                note={h.status === "wip" ? t.underMaintenance : undefined}
+              />
+            </HallTour>
             <p className="text-sm text-muted-foreground">{hallFeatures(h, lang)}</p>
             <p className="text-sm text-muted-foreground">{h.status === "luxury" ? t.luxuryTier : h.status === "wip" ? t.bookingClosed : t.standardPricing}</p>
             <div className="mt-auto grid grid-cols-2 gap-2">
