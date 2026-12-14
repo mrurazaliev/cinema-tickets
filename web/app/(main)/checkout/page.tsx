@@ -20,7 +20,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   // paying a reservation from My tickets (?booking=id), or new seats from the seat map (?session=&seats=)
   const reservation = params.booking ? (await api<Booking[]>("/bookings/my")).find((b) => b.id === Number(params.booking)) : undefined;
   if (params.booking && (!reservation || reservation.payment || reservation.status !== "active")) redirect("/tickets");
-  const session = reservation ? reservation.session : await apiOrNull<Session>(`/booking/${params.session}`);
+  const session = reservation ? reservation.session : await apiOrNull<Session>(`/sessions/${params.session}`);
   if (!session?.movie || !session.hall) notFound();
   const seats = reservation ? reservation.seats : (params.seats ?? "").split(",").filter((s) => /^\d+-\d+$/.test(s));
   if (seats.length === 0) redirect(`/booking/${session.id}`);
