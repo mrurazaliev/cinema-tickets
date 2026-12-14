@@ -105,3 +105,8 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cas
 ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
 ALTER TABLE bookings ADD CONSTRAINT bookings_status_check CHECK (status IN ('active', 'cancelled', 'expired'));
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notice jsonb;
+
+-- phone number: asked at registration; name + phone asked again for each booking (the person who comes to the show)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS contact_name text NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS contact_phone text NOT NULL DEFAULT '';

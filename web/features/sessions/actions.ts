@@ -22,10 +22,15 @@ export async function payAndBook(_prev: PayState, form: FormData): Promise<PaySt
     if (!/^\d{3}$/.test(get("cvc"))) return { error: "cvc" };
   }
   if (!reserve && (payment === "alif" || payment === "dc") && !/^(\+?992)?\d{9}$/.test(get("phone"))) return { error: "phone" };
+  // name + phone of the person who comes (new bookings only; a reservation already has them)
+  const name = String(form.get("name") ?? "").trim();
+  const contactPhone = get("contactPhone").replace(/[()-]/g, "");
+  if (!bookingId && name.length < 2) return { error: "name" };
+  if (!bookingId && !/^(\+?992)?\d{9}$|^\+\d{9,15}$/.test(contactPhone)) return { error: "phone" };
 
   try {
     if (bookingId) await api(`/bookings/${bookingId}/pay`, { method: "POST", body: { payment } });
-    else await api("/bookings", { method: "POST", body: { sessionId, seats, payment } });
+    else await api("/bookings", { method: "POST", body: { sessionId, seats, payment, name, phone: contactPhone } });
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }

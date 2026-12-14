@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getUser } from "@/features/auth/session";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
@@ -14,7 +15,9 @@ import type { Genre, Hall, Movie, Session } from "@/shared/api/types";
 export default async function LandingPage() {
   const lang = await getLang();
   const t = dict[lang];
-  const isAdmin = (await getUser())?.role === "admin";
+  // the landing page is for guests: logged-in users go straight to the showtimes
+  const user = await getUser();
+  if (user) redirect("/showtimes");
 
   const [movies, sessions, halls, genres] = await Promise.all([
     api<Movie[]>("/movies"),
@@ -140,11 +143,9 @@ export default async function LandingPage() {
                       <span className="flex items-center gap-1 text-xs font-semibold">
                         <StarIcon className="size-3.5 text-gold" /> {m.rating}
                       </span>
-                      {!isAdmin && (
-                        <Link href={bookHref(m)} className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-primary/90">
-                          {t.bookNow}
-                        </Link>
-                      )}
+                      <Link href={bookHref(m)} className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-primary/90">
+                        {t.bookNow}
+                      </Link>
                     </div>
                   </div>
                 </div>

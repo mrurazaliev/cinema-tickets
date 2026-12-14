@@ -50,6 +50,12 @@ export function AuthForm({ action, t, mode, next }: Props) {
           <input name="email" type="email" required autoComplete="email" placeholder="name@example.com" className={cn(field, login && "pl-10")} />
         </div>
       </label>
+      {!login && (
+        <label className="block space-y-1.5 text-sm font-medium">
+          <span>{t.phone}</span>
+          <input name="phone" type="tel" required autoComplete="tel" placeholder="+992 90 123 4567" className={field} />
+        </label>
+      )}
       <label className="block space-y-1.5 text-sm font-medium">
         <span>{t.password}</span>
         <PasswordInput name="password" autoComplete={login ? "current-password" : "new-password"} icon={login} />

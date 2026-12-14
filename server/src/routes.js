@@ -19,6 +19,7 @@ const GENRE = `id, name, name_ru AS "nameRu", name_tj AS "nameTj"`;
 const HALL = `id, name, rows, seats_per_row AS "seatsPerRow", status, features`;
 const SESSION = `id, movie_id AS "movieId", hall_id AS "hallId", starts_at AS "startsAt", price, format, subtitles`;
 const BOOKING = `id, session_id AS "sessionId", user_id AS "userId", seats, total, status, payment, notice,
+  contact_name AS "name", contact_phone AS "phone",
   created_at AS "createdAt", CASE WHEN payment = '' THEN created_at + interval '1 day' END AS "expiresAt"`;
 const PAYMENTS = ['card', 'alif', 'dc', 'cash'];
 // paid online: can't be cancelled by the user. 'cash' = pay at the box office, the seats stay booked until the show
@@ -66,6 +67,21 @@ async function expireReservations(db) {
      WHERE status = 'active' AND payment = '' AND created_at < now() - interval '1 day'`,
     [], db,
   );
+}
+
+// "+992 90 123-45-67", "90 123 4567", "992901234567" -> "+992901234567". Other countries: "+" and 9-15 digits.
+export function cleanPhone(value) {
+  const digits = String(value ?? '').replace(/[\s()-]/g, '');
+  if (/^\d{9}$/.test(digits)) return `+992${digits}`;
+  if (/^992\d{9}$/.test(digits)) return `+${digits}`;
+  if (/^\+\d{9,15}$/.test(digits)) return digits;
+  throw new HttpError(400, 'Wrong phone number');
+}
+
+function cleanName(value) {
+  const name = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 100) throw new HttpError(400, 'Enter a name');
+  return name;
 }
 
 // VIP seats: every seat in a luxury hall, plus the last 2 rows of a normal hall (halls with 6+ rows)
@@ -168,7 +184,7 @@ async function moveBookings(hall, bookings, db) {
 // adds full session (and user, for admins) to each booking
 async function withSession(bookings, { users = false } = {}) {
   const sessions = await withDetails(await q(`SELECT ${SESSION} FROM sessions WHERE id = ANY($1)`, [bookings.map((b) => b.sessionId)]));
-  const people = users ? await q('SELECT id, name, email, role FROM users WHERE id = ANY($1)', [bookings.map((b) => b.userId)]) : [];
+  const people = users ? await q('SELECT id, name, email, phone, role FROM users WHERE id = ANY($1)', [bookings.map((b) => b.userId)]) : [];
   return bookings.map((b) => ({
     ...b,
     ...(users && { user: people.find((u) => u.id === b.userId) ?? { id: 0, name: '—', email: '', role: 'user' } }),
@@ -180,7 +196,7 @@ async function withSession(bookings, { users = false } = {}) {
 async function needUser(req) {
   const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
   const payload = token ? verifyAccessToken(token) : null;
-  const [user] = payload ? await q('SELECT id, name, email, role FROM users WHERE id = $1', [toId(payload.sub)]) : [];
+  const [user] = payload ? await q('SELECT id, name, email, phone, role FROM users WHERE id = $1', [toId(payload.sub)]) : [];
   if (!user) throw new HttpError(401, 'Login required');
   return user;
 }
@@ -335,13 +351,14 @@ function crud(table) {
 export const routes = {
   // auth
   'POST /auth/register': async ({ body }) => {
-    required(body, ['name', 'email', 'password']);
+    required(body, ['name', 'email', 'phone', 'password']);
+    const phone = cleanPhone(body.phone);
     if (String(body.password).length < 6) throw new HttpError(400, 'Password must be at least 6 characters');
     const email = String(body.email).toLowerCase().trim();
     const [user] = await q(
-      `INSERT INTO users (name, email, role, password) VALUES ($1, $2, 'user', $3)
-       ON CONFLICT (email) DO NOTHING RETURNING id, name, email, role`,
-      [String(body.name), email, hashPassword(String(body.password))],
+      `INSERT INTO users (name, email, phone, role, password) VALUES ($1, $2, $3, 'user', $4)
+       ON CONFLICT (email) DO NOTHING RETURNING id, name, email, phone, role`,
+      [cleanName(body.name), email, phone, hashPassword(String(body.password))],
     );
     if (!user) throw new HttpError(400, 'Email already registered');
     return login(user);
@@ -376,7 +393,7 @@ export const routes = {
         [payload.jti, toId(payload.sub)], db,
       );
       if (!row) throw new HttpError(401, 'Refresh token has been revoked or expired');
-      const [user] = await q('SELECT id, name, email, role FROM users WHERE id = $1', [row.user_id], db);
+      const [user] = await q('SELECT id, name, email, phone, role FROM users WHERE id = $1', [row.user_id], db);
       if (!user) throw new HttpError(401, 'Invalid or expired refresh token');
       return login(user, db);
     });
@@ -453,7 +470,10 @@ export const routes = {
   // bookings
   'POST /bookings': async ({ req, body }) => {
     const user = await needUser(req);
-    required(body, ['sessionId', 'seats']);
+    required(body, ['sessionId', 'seats', 'name', 'phone']);
+    // who comes to the show (can be someone else than the account owner)
+    const name = cleanName(body.name);
+    const phone = cleanPhone(body.phone);
     if (!Array.isArray(body.seats) || body.seats.length === 0) throw new HttpError(400, 'Choose at least one seat');
     const seats = [...new Set(body.seats.map(String))];
     // '' = reserved, not paid yet (the user pays later from My tickets)
@@ -475,9 +495,12 @@ export const routes = {
 
       const total = seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(seat.split('-')[0])), 0);
       const [booking] = await q(
-        `INSERT INTO bookings (session_id, user_id, seats, total, payment) VALUES ($1, $2, $3, $4, $5) RETURNING ${BOOKING}`,
-        [session.id, user.id, seats, total, payment], db,
+        `INSERT INTO bookings (session_id, user_id, seats, total, payment, contact_name, contact_phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${BOOKING}`,
+        [session.id, user.id, seats, total, payment, name, phone], db,
       );
+      // accounts made before phones existed: remember the first one given
+      await q(`UPDATE users SET phone = $2 WHERE id = $1 AND phone = ''`, [user.id, phone], db);
       return booking;
     });
   },

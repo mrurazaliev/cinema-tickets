@@ -221,9 +221,9 @@ export function seedData() {
   }
 
   const users = [
-    { id: 1, name: 'Admin', email: 'admin@cinema.tj', role: 'admin', password: hashPassword('admin123') },
-    { id: 2, name: 'User', email: 'user@cinema.tj', role: 'user', password: hashPassword('user123') },
-    { id: 3, name: 'Box Office', email: 'boxoffice@cinema.tj', role: 'user', password: hashPassword('boxoffice123') },
+    { id: 1, name: 'Admin', email: 'admin@cinema.tj', phone: '+992900000001', role: 'admin', password: hashPassword('admin123') },
+    { id: 2, name: 'User', email: 'user@cinema.tj', phone: '+992900000002', role: 'user', password: hashPassword('user123') },
+    { id: 3, name: 'Box Office', email: 'boxoffice@cinema.tj', phone: '', role: 'user', password: hashPassword('boxoffice123') },
   ];
 
   return { users, tokens: [], movies, halls, sessions, bookings };

@@ -2,6 +2,8 @@ export type Lang = "ru" | "tj" | "en";
 export const LANGS: Lang[] = ["ru", "tj", "en"];
 
 const ru = {
+  contactInfo: "Кто придёт на сеанс",
+  err_name: "Введите имя",
   expired: "Срок брони истёк",
   payAtCinema: "Оплата наличными на месте",
   reservedUntil: "Бронь действует до",
@@ -248,6 +250,8 @@ const ru = {
 export type Dict = typeof ru;
 
 const tj: Dict = {
+  contactInfo: "Кӣ ба намоиш меояд",
+  err_name: "Номро ворид кунед",
   expired: "Мӯҳлати банд гузашт",
   payAtCinema: "Пардохти нақд дар ҷой",
   reservedUntil: "Банд то",
@@ -492,6 +496,8 @@ const tj: Dict = {
 };
 
 const en: Dict = {
+  contactInfo: "Who is coming",
+  err_name: "Enter a name",
   expired: "Reservation expired",
   payAtCinema: "Cash payment at the cinema",
   reservedUntil: "Reserved until",
