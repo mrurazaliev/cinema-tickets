@@ -4,7 +4,7 @@ import { api } from "@/shared/api/server";
 import { requireUser } from "@/features/auth";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { formatTime, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
+import { formatTime, movieTitle, rowLetter, seatName, TIME_ZONE, hallName, hallFeatures } from "@/shared/lib/format";
 import { cancelBooking } from "@/features/bookings/actions";
 import { Poster } from "@/features/movies";
 import { SearchIcon } from "@/shared/ui/icons";
@@ -38,9 +38,17 @@ export default async function MyTicketsPage({ searchParams }: Props) {
 
   const now = Date.now();
   const groups: Record<Tab, Booking[]> = {
-    upcoming: all.filter((b) => b.status !== "cancelled" && new Date(b.session.startsAt).getTime() > now),
-    past: all.filter((b) => b.status !== "cancelled" && new Date(b.session.startsAt).getTime() <= now),
-    cancelled: all.filter((b) => b.status === "cancelled"),
+    upcoming: all.filter((b) => b.status === "active" && new Date(b.session.startsAt).getTime() > now),
+    past: all.filter((b) => b.status === "active" && new Date(b.session.startsAt).getTime() <= now),
+    cancelled: all.filter((b) => b.status !== "active"), // cancelled + expired reservations
+  };
+  // seats moved / booking cancelled because the hall was changed
+  const changed = all.filter((b) => b.notice && new Date(b.session.startsAt).getTime() > now);
+  const noticeText = (b: Booking) => {
+    if (!b.notice) return "";
+    const from = b.notice.from.map(seatName).join(", ");
+    const to = (b.notice.to ?? []).map(seatName).join(", ");
+    return (b.notice.type === "hall-moved" ? t.noticeMoved : t.noticeCancelled).replace("{from}", from).replace("{to}", to);
   };
   const list = groups[tab].filter((b) => !q || movieTitle(b.session.movie!, lang).toLowerCase().includes(q.toLowerCase()));
 
@@ -63,6 +71,7 @@ export default async function MyTicketsPage({ searchParams }: Props) {
       </h1>
 
       {reserved && <p className="mb-6 rounded-xl border border-gold/40 bg-gold/10 p-4 text-gold">✓ {t.reservedMsg}</p>}
+      {changed.length > 0 && <p className="mb-6 rounded-xl border border-primary/40 bg-primary/10 p-4 text-primary">⚠ {t.noticeBanner}</p>}
       {booked && <p className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-300">✓ {t.booked}</p>}
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -108,14 +117,22 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                       <span key={r.row} className="rounded-md border px-2 py-1">{t.rowWord} {r.row} • {t.seatsWord} {r.seats}</span>
                     ))}
                     {b.seats.length > 2 && <span className="rounded-md border px-2 py-1">{b.seats.length} {t.tickets_}</span>}
-                    {b.payment ? (
+                    {b.status === "expired" ? (
+                      <span className="rounded-md border px-2 py-1 font-semibold">{t.expired}</span>
+                    ) : b.payment === "cash" ? (
+                      <span className="rounded-md border border-gold/50 bg-gold/10 px-2 py-1 font-semibold text-gold">{t.payAtCinema}</span>
+                    ) : b.payment ? (
                       <span className="rounded-md border px-2 py-1">
-                        {t.paidBy}: {{ card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash }[b.payment]}
+                        {t.paidBy}: {{ card: t.payCard, alif: t.payAlif, dc: t.payDc }[b.payment]}
                       </span>
                     ) : (
-                      <span className="rounded-md border border-gold/50 bg-gold/10 px-2 py-1 font-semibold text-gold">{t.notPaid}</span>
+                      <span className="rounded-md border border-gold/50 bg-gold/10 px-2 py-1 font-semibold text-gold">
+                        {t.notPaid}
+                        {b.expiresAt && b.status === "active" && ` • ${t.reservedUntil} ${when(b.expiresAt)}`}
+                      </span>
                     )}
                   </div>
+                  {b.notice && <p className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-xs text-primary">⚠ {noticeText(b)}</p>}
                   <div className="flex flex-wrap items-center gap-4 border-t pt-3 text-xs text-muted-foreground">
                     <span>
                       {t.bookingId.toUpperCase()}: <b className="text-foreground">#{code}</b>
@@ -126,7 +143,8 @@ export default async function MyTicketsPage({ searchParams }: Props) {
                         {t.payNow} {b.total} TJS
                       </Link>
                     )}
-                    {tab === "upcoming" && (
+                    {/* paid online: can't be cancelled; cash and reservations can, until the show */}
+                    {tab === "upcoming" && (!b.payment || b.payment === "cash") && (
                       <form action={cancelBooking}>
                         <input type="hidden" name="id" value={b.id} />
                         <button className="text-primary hover:underline">{t.cancel}</button>

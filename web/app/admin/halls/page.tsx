@@ -6,10 +6,10 @@ import { HallBadge } from "@/features/halls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import type { Hall } from "@/shared/api/types";
 
-type Props = { searchParams: Promise<{ edit?: string; modal?: string; error?: string; q?: string }> };
+type Props = { searchParams: Promise<{ edit?: string; modal?: string; error?: string; q?: string; moved?: string; cancelled?: string }> };
 
 export default async function AdminHallsPage({ searchParams }: Props) {
-  const { edit, modal, error, q } = await searchParams;
+  const { edit, modal, error, q, moved, cancelled } = await searchParams;
   const t = await getT();
   const halls = (await api<Hall[]>("/halls")).filter((h) => !q || `${h.name} ${h.features}`.toLowerCase().includes(q.toLowerCase()));
   const current = halls.find((h) => h.id === Number(edit));
@@ -19,6 +19,11 @@ export default async function AdminHallsPage({ searchParams }: Props) {
     <>
       <PageHeader t={t} title={t.cinemaHalls} subtitle={t.hallsSubtitle} section={t.halls_} base="/admin/halls" q={q} createLabel={t.addHall} />
       <ErrorBox error={error} />
+      {(moved || cancelled) && (
+        <p className="mb-4 rounded-lg border border-gold/40 bg-gold/10 p-3 text-sm text-gold">
+          {t.hallChanged.replace("{moved}", moved ?? "0").replace("{cancelled}", cancelled ?? "0")}
+        </p>
+      )}
       <Table>
         <TableHeader>
           <tr>

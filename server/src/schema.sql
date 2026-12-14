@@ -90,3 +90,11 @@ CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
 
 -- databases made before payments existed
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment text NOT NULL DEFAULT 'cash';
+
+-- unpaid reservations end after 1 day ('expired'); a hall change can move or cancel a booking ('notice' tells the client)
+ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
+ALTER TABLE bookings ADD CONSTRAINT bookings_status_check CHECK (status IN ('active', 'cancelled', 'expired'));
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notice jsonb;
+
+-- login tokens last 30 days (same as the site's cookie)
+ALTER TABLE tokens ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
