@@ -8,8 +8,10 @@ import { useSessionQuery } from "../api";
 import { SeatView } from "./seat-view";
 import { blocks } from "../hall-layout";
 
-// the walk-in view is heavy (three.js): loaded only when a seat is opened
-const SeatPov = dynamic(() => import("./seat-pov"), { ssr: false });
+import type { SeatHover } from "./hall-3d";
+
+// the 3D hall is heavy (three.js): loaded on the client only
+const Hall3D = dynamic(() => import("./hall-3d"), { ssr: false });
 import { formatDuration, isVipSeat, rowLetter } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { Poster } from "@/features/movies";
@@ -53,9 +55,17 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const startZoom = () => (window.innerWidth < 640 ? 1.7 : 1);
   useEffect(() => setZoom(startZoom()), []);
+  // the real 3D hall; the drawn CSS hall stays as a fallback where WebGL doesn't work
+  const [use3d, setUse3d] = useState(true);
+  const [resetKey, setResetKey] = useState(0);
+  // the 3D hall frames itself; zoom there starts at 1
+  useEffect(() => {
+    if (use3d) setZoom(window.innerWidth < 640 ? 1.3 : 1);
+  }, [use3d]);
   const recenter = () => {
-    setZoom(startZoom());
+    setZoom(use3d ? (window.innerWidth < 640 ? 1.3 : 1) : startZoom());
     setPan({ x: 0, y: 0 });
+    setResetKey((k) => k + 1);
   };
 
   // fit the whole hall into the box, centred, with some room around it.
@@ -124,7 +134,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   function pick(seat: string, el: HTMLElement) {
     const wasPicked = selected.includes(seat);
     toggle(session.id, seat);
-    if (wasPicked) showBadge(seat, el);
+    if (wasPicked || !use3d) showBadge(seat, el);
     else {
       setHover(null);
       setPov(seat);
@@ -137,6 +147,18 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
     setPov(seat);
   }
 
+  // the ticket shown on the big screen once you sit down
+  const ticketFor = (seat: string) => ({
+    admit: "ADMIT ONE",
+    title,
+    seat: `${t.row} ${rowLetter(rowOf(seat))} • ${t.seat} ${seat.split("-")[1]}`,
+    when,
+    hall: hallLabel,
+    price: `${priceOf(seat)} TJS`,
+  });
+  const onHover3d = useCallback((h: SeatHover) => setHover(h), []);
+  const onFail3d = useCallback(() => setUse3d(false), []);
+
   function confirm() {
     startTransition(() => router.push(`/checkout?session=${session.id}&seats=${selected.join(",")}`));
   }
@@ -147,18 +169,18 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
         {/* the hall */}
         <div
           ref={boxRef}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          onPointerLeave={() => !drag.current && setHover(null)}
+          onPointerDown={use3d ? undefined : onPointerDown}
+          onPointerMove={use3d ? undefined : onPointerMove}
+          onPointerUp={use3d ? undefined : endDrag}
+          onPointerCancel={use3d ? undefined : endDrag}
+          onPointerLeave={() => !use3d && !drag.current && setHover(null)}
           className="relative h-[440px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[560px]"
         >
           {/* legend and controls sit on top of the hall, so they never scroll away from it */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent p-3 pb-6 [&_button]:pointer-events-auto">
+          <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent p-3 pb-6 [&_button]:pointer-events-auto", pov && use3d && "hidden")}>
             <div className="mr-auto flex flex-wrap gap-1.5 text-[11px]">
-              <Legend className="border-white/15 bg-[#1C1C22]" label={t.standard} />
-              <Legend className="border-amber-500/50 bg-amber-500/15" label="VIP" />
+              <Legend className={use3d ? "border-[#7a2a37] bg-[#5e1f2a]" : "border-white/15 bg-[#1C1C22]"} label={t.standard} />
+              <Legend className={use3d ? "border-amber-500/60 bg-[#8a6424]" : "border-amber-500/50 bg-amber-500/15"} label="VIP" />
               <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
               <Legend className="border-white/10 bg-zinc-800/70 opacity-40" label={t.taken} />
               {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
@@ -171,6 +193,28 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
               <FocusIcon className="size-3.5" /> {t.recenter}
             </button>
           </div>
+          {use3d && (
+            <>
+              <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">{t.loadingHall}</p>
+              <Hall3D
+                rows={hall.rows}
+                seatsPerRow={seatsPerRow}
+                taken={session.takenSeats}
+                selected={selected}
+                vipRow={vipRow}
+                imax={imax}
+                title={title}
+                view={pov}
+                zoom={zoom}
+                resetKey={resetKey}
+                ticket={ticketFor}
+                onPick={povSeat}
+                onHover={onHover3d}
+                onFail={onFail3d}
+              />
+            </>
+          )}
+          {!use3d && (
           <div
             className="absolute left-1/2 top-1/2"
             style={{
@@ -240,6 +284,8 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
             </div>
           </div>
 
+          )}
+
           {/* small badge above the seat, never takes the pointer */}
           {hover && (
             <div
@@ -250,20 +296,8 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
             </div>
           )}
 
-          {pov && (
-            <div className="absolute inset-0 z-30 bg-[#060608]" onPointerDown={(e) => e.stopPropagation()}>
-              <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">{t.loadingHall}</p>
-              <SeatPov
-                rows={hall.rows}
-                seatsPerRow={seatsPerRow}
-                seat={pov}
-                taken={session.takenSeats}
-                selected={selected}
-                vipRow={vipRow}
-                imax={imax}
-                title={title}
-                onSeat={povSeat}
-              />
+          {pov && use3d && (
+            <div className="pointer-events-none absolute inset-0 z-30">
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
                 <div className="rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2 text-xs backdrop-blur">
                   <p className="font-semibold">{t.row} {rowLetter(rowOf(pov))} • {t.seat} {pov.split("-")[1]}</p>
@@ -288,7 +322,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
             </div>
           )}
 
-          <p className="pointer-events-none absolute bottom-2.5 hidden sm:block left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground/70">{t.dragHint}</p>
+          {!pov && <p className="pointer-events-none absolute bottom-2.5 left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground/70 sm:block">{use3d ? t.hallHint : t.dragHint}</p>}
         </div>
       </div>
 
@@ -351,9 +385,9 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
               rowsInFront={rowOf(focus) - 1}
               imax={imax}
             />
-            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => setPov(focus)}>
+            {use3d && <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => setPov(focus)}>
               {t.openSeatView}
-            </Button>
+            </Button>}
           </div>
         )}
 

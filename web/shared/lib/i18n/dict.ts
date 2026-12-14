@@ -298,6 +298,7 @@ const ru = {
   removeSeat: "Убрать место",
   openSeatView: "Посмотреть из кресла",
   loadingHall: "Загружаем зал…",
+  hallHint: "Тяните, чтобы повернуть зал. Нажмите на кресло, чтобы сесть в него.",
 };
 
 export type Dict = typeof ru;
@@ -599,6 +600,7 @@ const tj: Dict = {
   removeSeat: "Ҷойро бекор кунед",
   openSeatView: "Аз курсӣ дидан",
   loadingHall: "Толор бор мешавад…",
+  hallHint: "Барои гардондани толор кашед. Барои нишастан ба курсӣ пахш кунед.",
 };
 
 const en: Dict = {
@@ -898,6 +900,7 @@ const en: Dict = {
   removeSeat: "Remove seat",
   openSeatView: "See from the seat",
   loadingHall: "Loading the hall…",
+  hallHint: "Drag to turn the hall. Tap a seat to sit in it.",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };
