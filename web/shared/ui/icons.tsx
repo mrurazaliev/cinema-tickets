@@ -8,6 +8,7 @@ export const StarIcon = (p: P) => (<svg {...base} fill="currentColor" stroke="no
 export const ChevronLeft = (p: P) => (<svg {...base} {...p}><path d="m15 18-6-6 6-6" /></svg>);
 export const ChevronRight = (p: P) => (<svg {...base} {...p}><path d="m9 18 6-6-6-6" /></svg>);
 export const ArrowRight = (p: P) => (<svg {...base} {...p}><path d="M5 12h14M13 5l7 7-7 7" /></svg>);
+export const ArrowLeft = (p: P) => (<svg {...base} {...p}><path d="M19 12H5M11 5l-7 7 7 7" /></svg>);
 export const MailIcon = (p: P) => (<svg {...base} {...p}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg>);
 export const UserIcon = (p: P) => (<svg {...base} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>);
 export const EyeIcon = (p: P) => (<svg {...base} {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>);

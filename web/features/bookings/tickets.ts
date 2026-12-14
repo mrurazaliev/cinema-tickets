@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { formatTime, hallName, isVipSeat, movieGenreText, movieTitle, rowLetter, seatName, TIME_ZONE } from "@/shared/lib/format";
+import { formatTime, hallLabel, hallName, isVipSeat, movieGenreText, movieTitle, rowLetter, seatName, TIME_ZONE } from "@/shared/lib/format";
 import type { Dict, Lang } from "@/shared/lib/i18n/dict";
 import type { Booking, Genre } from "@/shared/api/types";
 import type { TicketData } from "./components/ticket-face";
@@ -43,7 +43,7 @@ export async function toTicket(b: Booking, t: Dict, lang: Lang, genres: Genre[])
     title: movieTitle(movie, lang),
     meta: `${movieGenreText(movie, genres, lang)} • ${s.format}`,
     when: when(s.startsAt),
-    hallLabel: `${t.hall} ${hall.id} • ${hallName(hall, lang)}`,
+    hallLabel: hallLabel(hall, lang, t.hall),
     format: s.format,
     seatBadges: b.seats.map((seat) => {
       const [row, num] = seat.split("-").map(Number);

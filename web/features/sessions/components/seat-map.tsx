@@ -2,24 +2,22 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useSeats } from "../seats-store";
 import { useSessionQuery } from "../api";
 import { SeatView } from "./seat-view";
+import { blocks } from "../hall-layout";
+
+// the walk-in view is heavy (three.js): loaded only when a seat is opened
+const SeatPov = dynamic(() => import("./seat-pov"), { ssr: false });
 import { formatDuration, isVipSeat, rowLetter } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { Poster } from "@/features/movies";
 import { Button } from "@/shared/ui/button";
 import { Badge } from "@/shared/ui/badge";
-import { ArrowRight, FocusIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "@/shared/ui/icons";
+import { ArrowLeft, ArrowRight, CheckIcon, FocusIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "@/shared/ui/icons";
 import type { Session } from "@/shared/api/types";
 import type { Dict } from "@/shared/lib/i18n/dict";
-
-// split a row into left block, centre block, right block with two aisles (16 seats -> 4 / 8 / 4)
-function blocks(n: number) {
-  const side = n >= 16 ? Math.round(n / 4) : n >= 10 ? 3 : 0;
-  if (!side) return [n];
-  return [side, n - side * 2, side];
-}
 
 // the hall is drawn as a floor tilted away from the viewer, the screen standing up at the far end
 const TILT = 42;
@@ -121,6 +119,24 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   useEffect(() => setHover(null), [zoom, pan.x, pan.y]);
   const focus = hover?.seat ?? selected.at(-1) ?? null;
 
+  // "sit down": picking a seat opens the hall from that seat
+  const [pov, setPov] = useState<string | null>(null);
+  function pick(seat: string, el: HTMLElement) {
+    const wasPicked = selected.includes(seat);
+    toggle(session.id, seat);
+    if (wasPicked) showBadge(seat, el);
+    else {
+      setHover(null);
+      setPov(seat);
+    }
+  }
+  // a tap on a seat inside the 3D hall: free seat -> pick it and move there, own seat -> move there
+  function povSeat(seat: string) {
+    if (session.takenSeats.includes(seat)) return;
+    if (!selected.includes(seat)) toggle(session.id, seat);
+    setPov(seat);
+  }
+
   function confirm() {
     startTransition(() => router.push(`/checkout?session=${session.id}&seats=${selected.join(",")}`));
   }
@@ -128,24 +144,6 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#121216] p-5">
-        {/* legend and controls */}
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="mr-auto flex flex-wrap gap-1.5 text-[11px]">
-            <Legend className="border-white/15 bg-[#1C1C22]" label={t.standard} />
-            <Legend className="border-amber-500/50 bg-amber-500/15" label="VIP" />
-            <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
-            <Legend className="border-white/5 bg-zinc-900/60" label={t.taken} />
-            {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
-          </div>
-          <div className="flex rounded-lg border bg-background p-0.5">
-            <IconBtn label={t.zoomIn} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.2).toFixed(2)))}><ZoomInIcon className="size-4" /></IconBtn>
-            <IconBtn label={t.zoomOut} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.2).toFixed(2)))}><ZoomOutIcon className="size-4" /></IconBtn>
-          </div>
-          <button type="button" onClick={recenter} className="flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-accent">
-            <FocusIcon className="size-3.5" /> {t.recenter}
-          </button>
-        </div>
-
         {/* the hall */}
         <div
           ref={boxRef}
@@ -154,8 +152,25 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onPointerLeave={() => !drag.current && setHover(null)}
-          className="relative h-[380px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[520px]"
+          className="relative h-[440px] cursor-grab touch-none select-none overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_0%,#1a1a21,#0b0b0e_70%)] active:cursor-grabbing sm:h-[560px]"
         >
+          {/* legend and controls sit on top of the hall, so they never scroll away from it */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent p-3 pb-6 [&_button]:pointer-events-auto">
+            <div className="mr-auto flex flex-wrap gap-1.5 text-[11px]">
+              <Legend className="border-white/15 bg-[#1C1C22]" label={t.standard} />
+              <Legend className="border-amber-500/50 bg-amber-500/15" label="VIP" />
+              <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
+              <Legend className="border-white/10 bg-zinc-800/70 opacity-40" label={t.taken} />
+              {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
+            </div>
+            <div className="flex rounded-lg border bg-background p-0.5">
+              <IconBtn label={t.zoomIn} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + 0.2).toFixed(2)))}><ZoomInIcon className="size-4" /></IconBtn>
+              <IconBtn label={t.zoomOut} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - 0.2).toFixed(2)))}><ZoomOutIcon className="size-4" /></IconBtn>
+            </div>
+            <button type="button" onClick={recenter} className="flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-accent">
+              <FocusIcon className="size-3.5" /> {t.recenter}
+            </button>
+          </div>
           <div
             className="absolute left-1/2 top-1/2"
             style={{
@@ -210,10 +225,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                                 key={seat}
                                 label={`${t.row} ${letter} • ${t.seat} ${num}${vip ? " • VIP" : ""}`}
                                 tone={taken ? "taken" : picked ? "picked" : vip ? "vip" : "free"}
-                                onPick={(el) => {
-                                  toggle(session.id, seat);
-                                  showBadge(seat, el);
-                                }}
+                                onPick={(el) => pick(seat, el)}
                                 onHover={(el) => showBadge(seat, el)}
                               />
                             );
@@ -235,6 +247,44 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
               style={{ left: `clamp(84px, ${hover.x}px, calc(100% - 84px))`, top: Math.max(30, hover.y - 6) }}
             >
               {t.row} {rowLetter(rowOf(hover.seat))} • {t.seat} {hover.seat.split("-")[1]} • <span className={vipRow(rowOf(hover.seat)) ? "text-amber-400" : undefined}>{priceOf(hover.seat)} TJS</span>
+            </div>
+          )}
+
+          {pov && (
+            <div className="absolute inset-0 z-30 bg-[#060608]" onPointerDown={(e) => e.stopPropagation()}>
+              <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">{t.loadingHall}</p>
+              <SeatPov
+                rows={hall.rows}
+                seatsPerRow={seatsPerRow}
+                seat={pov}
+                taken={session.takenSeats}
+                selected={selected}
+                vipRow={vipRow}
+                imax={imax}
+                title={title}
+                onSeat={povSeat}
+              />
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+                <div className="rounded-xl border border-white/10 bg-zinc-900/80 px-3 py-2 text-xs backdrop-blur">
+                  <p className="font-semibold">{t.row} {rowLetter(rowOf(pov))} • {t.seat} {pov.split("-")[1]}</p>
+                  <p className={cn("mt-0.5", vipRow(rowOf(pov)) ? "text-amber-400" : "text-muted-foreground")}>{kindOf(rowOf(pov))} • {priceOf(pov)} TJS</p>
+                </div>
+                <button type="button" onClick={() => setPov(null)} className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900/80 px-3 text-xs font-semibold backdrop-blur hover:bg-zinc-800">
+                  <ArrowLeft className="size-3.5" /> {t.backToMap}
+                </button>
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-3">
+                {selected.includes(pov) ? (
+                  <button type="button" onClick={() => { toggle(session.id, pov); setPov(null); }} className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900/80 px-3 text-xs font-semibold backdrop-blur hover:bg-zinc-800">
+                    <XIcon className="size-3.5" /> {t.removeSeat}
+                  </button>
+                ) : (
+                  <Button size="sm" className="pointer-events-auto" onClick={() => toggle(session.id, pov)}>
+                    <CheckIcon className="size-3.5" /> {t.pickThisSeat}
+                  </Button>
+                )}
+                <p className="text-center text-[11px] text-white/60">{t.povHint}</p>
+              </div>
             </div>
           )}
 
@@ -301,6 +351,9 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
               rowsInFront={rowOf(focus) - 1}
               imax={imax}
             />
+            <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => setPov(focus)}>
+              {t.openSeatView}
+            </Button>
           </div>
         )}
 
@@ -324,7 +377,7 @@ const toneClass: Record<Tone, string> = {
   free: "bg-[#1C1C22] border-white/15 text-zinc-400 hover:border-white/50",
   vip: "bg-amber-500/15 border-amber-500/50 text-amber-400 hover:border-amber-400",
   picked: "bg-[#E11D48] border-[#FB7185] text-white shadow-[0_0_14px_rgba(225,29,72,0.65)]",
-  taken: "bg-zinc-900/60 border-white/5 text-zinc-700 cursor-not-allowed",
+  taken: "bg-zinc-800/70 border-white/10 text-zinc-400 opacity-40 cursor-not-allowed",
 };
 
 // a seat seen from behind: backrest on top, armrests on the sides, a darker lower edge for depth

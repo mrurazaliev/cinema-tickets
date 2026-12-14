@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
+import { dayKey, formatDuration, formatTime, isVipSeat, movieTitle, rowLetter, TIME_ZONE, hallLabel, hallName, hallFeatures, genreLabel } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { HallBadge } from "@/features/halls";
 import { Poster } from "@/features/movies";
@@ -47,7 +47,7 @@ export default async function HallPage({ params, searchParams }: Props) {
         <ChevronLeft className="size-4" /> {t.backToHalls}
       </Link>
       <nav className="my-4 text-sm text-muted-foreground">
-        <Link href="/halls" className="hover:text-foreground">{t.halls}</Link> / <span className="text-foreground">{t.hall} {hall.id} {hallName(hall, lang)}</span>
+        <Link href="/halls" className="hover:text-foreground">{t.halls}</Link> / <span className="text-foreground">{hallLabel(hall, lang, t.hall, " ")}</span>
       </nav>
 
       {hall.status === "wip" && (
@@ -66,7 +66,7 @@ export default async function HallPage({ params, searchParams }: Props) {
             {hall.status === "luxury" ? t.premiumHall : t.standardHall} • {t.screen} {hall.id}
           </span>
           <h1 className="flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">
-            {t.hall} {hall.id}: {hallName(hall, lang)}
+            {hallLabel(hall, lang, t.hall, ": ")}
             <HallBadge status={hall.status} t={t} />
           </h1>
           <div className="flex flex-wrap gap-2 text-sm">

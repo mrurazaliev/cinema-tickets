@@ -292,6 +292,12 @@ const ru = {
   viewSite: "На сайт",
   deleteConfirm: "Удалить?",
   yes: "Да",
+  backToMap: "Назад к схеме",
+  povHint: "Тяните, чтобы осмотреться. Нажмите на свободное кресло, чтобы пересесть.",
+  pickThisSeat: "Выбрать это место",
+  removeSeat: "Убрать место",
+  openSeatView: "Посмотреть из кресла",
+  loadingHall: "Загружаем зал…",
 };
 
 export type Dict = typeof ru;
@@ -587,6 +593,12 @@ const tj: Dict = {
   viewSite: "Ба сайт",
   deleteConfirm: "Нест кунем?",
   yes: "Ҳа",
+  backToMap: "Ба нақша",
+  povHint: "Барои нигоҳ кардан кашед. Барои иваз кардан ба курсии холӣ пахш кунед.",
+  pickThisSeat: "Ин ҷойро интихоб кунед",
+  removeSeat: "Ҷойро бекор кунед",
+  openSeatView: "Аз курсӣ дидан",
+  loadingHall: "Толор бор мешавад…",
 };
 
 const en: Dict = {
@@ -880,6 +892,12 @@ const en: Dict = {
   viewSite: "View site",
   deleteConfirm: "Delete?",
   yes: "Yes",
+  backToMap: "Back to map",
+  povHint: "Drag to look around. Tap a free seat to move there.",
+  pickThisSeat: "Pick this seat",
+  removeSeat: "Remove seat",
+  openSeatView: "See from the seat",
+  loadingHall: "Loading the hall…",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };

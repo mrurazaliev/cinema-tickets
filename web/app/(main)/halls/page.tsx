@@ -1,5 +1,5 @@
 import { getLang } from "@/shared/lib/i18n/server";
-import { hallName, hallFeatures } from "@/shared/lib/format";
+import { hallLabel, hallName, hallFeatures } from "@/shared/lib/format";
 import Link from "next/link";
 import { api } from "@/shared/api/server";
 import { getUser } from "@/features/auth";
@@ -67,7 +67,7 @@ export default async function HallsPage({ searchParams }: Props) {
           <div key={h.id} className={cn("flex flex-col gap-4 rounded-2xl border bg-card p-5 transition hover:border-white/15", h.status === "luxury" && "border-gold/25", h.status === "wip" && "opacity-80")}>
             <div className="space-y-2">
               <h2 className="text-base font-semibold">
-                {t.hall} {String(h.id).padStart(2, "0")} — {hallName(h, lang)}
+                {hallLabel(h, lang, t.hall, " — ")}
               </h2>
               <HallBadge status={h.status} t={t} />
             </div>

@@ -94,3 +94,9 @@ export function movieGenreText(movie: { genre: string; genreIds?: number[] }, ge
   const list = genres.filter((g) => movie.genreIds?.includes(g.id));
   return list.length ? list.map((g) => genreLabel(g, lang)).join(" • ") : movie.genre;
 }
+
+// "Зал 2 • Главный зал", but just "Зал 4" when the name already carries the number (no "Зал 4 • Зал 4")
+export function hallLabel(hall: { id: number; name: string }, lang: Lang, hallWord: string, sep = " • ") {
+  const name = hallName(hall, lang);
+  return new RegExp(`(^|\\D)0*${hall.id}(\\D|$)`).test(name) ? name : `${hallWord} ${hall.id}${sep}${name}`;
+}
