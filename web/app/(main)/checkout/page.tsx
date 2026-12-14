@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { api, apiOrNull } from "@/shared/api/server";
-import { requireUser } from "@/features/auth";
+import { getUser } from "@/features/auth";
+import { guestBookings } from "@/shared/api/guest";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { formatDate, formatTime, hallName, isVipSeat, movieTitle, rowLetter } from "@/shared/lib/format";
@@ -12,13 +13,14 @@ import type { Booking, Session } from "@/shared/api/types";
 // Step 2 of booking: order summary + payment method
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ session?: string; seats?: string; booking?: string }> }) {
   const params = await searchParams;
-  const user = await requireUser();
-  if (user.role === "admin") redirect("/admin");
+  // no login needed: guests book with name + phone only
+  const user = await getUser();
+  if (user?.role === "admin") redirect("/admin");
   const lang = await getLang();
   const t = dict[lang];
 
   // paying a reservation from My tickets (?booking=id), or new seats from the seat map (?session=&seats=)
-  const reservation = params.booking ? (await api<Booking[]>("/bookings/my")).find((b) => b.id === Number(params.booking)) : undefined;
+  const reservation = params.booking ? (user ? await api<Booking[]>("/bookings/my") : await guestBookings()).find((b) => b.id === Number(params.booking)) : undefined;
   if (params.booking && (!reservation || reservation.payment || reservation.status !== "active")) redirect("/tickets");
   const session = reservation ? reservation.session : await apiOrNull<Session>(`/sessions/${params.session}`);
   if (!session?.movie || !session.hall) notFound();
@@ -35,7 +37,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       <section className="rounded-2xl border bg-card p-6">
         <Link href={`/booking/${session.id}`} className="text-sm text-muted-foreground hover:text-foreground">← {t.selectedSeats}</Link>
         <h1 className="mb-6 mt-2 text-2xl font-bold">{t.payment}</h1>
-        <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} contact={{ name: user.name, phone: user.phone ?? "" }} />
+        <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} contact={{ name: user?.name ?? "", phone: user?.phone ?? "" }} guest={!user} />
       </section>
 
       <aside className="h-fit space-y-4 rounded-2xl border bg-card p-6">

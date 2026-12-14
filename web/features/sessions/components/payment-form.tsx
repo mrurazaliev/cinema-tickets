@@ -11,9 +11,9 @@ type Method = (typeof METHODS)[number];
 
 const input = "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary/60";
 
-type Props = { sessionId: number; seats: string[]; total: number; t: Dict; bookingId?: number; contact: { name: string; phone: string } };
+type Props = { sessionId: number; seats: string[]; total: number; t: Dict; bookingId?: number; contact: { name: string; phone: string }; guest?: boolean };
 
-export function PaymentForm({ sessionId, seats, total, t, bookingId, contact }: Props) {
+export function PaymentForm({ sessionId, seats, total, t, bookingId, contact, guest }: Props) {
   const [method, setMethod] = useState<Method>("card");
   const [state, action, pending] = useActionState<PayState, FormData>(payAndBook, { error: null });
   const label: Record<Method, string> = { card: t.payCard, alif: t.payAlif, dc: t.payDc, cash: t.payCash };
@@ -30,7 +30,13 @@ export function PaymentForm({ sessionId, seats, total, t, bookingId, contact }: 
       {/* who comes to the show: filled from the account, can be changed. A reservation already has them. */}
       {!bookingId && (
         <div>
-          <p className="mb-3 font-semibold">{t.contactInfo}</p>
+          <p className="mb-1 font-semibold">{t.contactInfo}</p>
+          {guest && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              {t.guestNote} <a href="/login?next=/checkout" className="text-primary hover:underline">{t.signIn}</a>
+            </p>
+          )}
+          {!guest && <div className="mb-3" />}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
               <span className="text-muted-foreground">{t.fullName}</span>

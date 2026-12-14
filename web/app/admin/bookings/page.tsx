@@ -41,7 +41,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
             <TableRow key={b.id}>
               <TableCell>{b.id}</TableCell>
               <TableCell>
-                {b.name || b.user?.name} <span className="text-xs text-muted-foreground">{b.phone || b.user?.phone} • {b.user?.email}</span>
+                {b.name || b.user?.name} <span className="text-xs text-muted-foreground">{b.phone || b.user?.phone} • {b.userId ? b.user?.email : t.guest}</span>
               </TableCell>
               <TableCell>{b.session.movie?.title} <span className="text-xs text-muted-foreground">• {b.session.hall?.name}</span></TableCell>
               <TableCell><b>{formatTime(b.session.startsAt)}</b> <span className="text-muted-foreground">{formatDate(b.session.startsAt, lang)}</span></TableCell>

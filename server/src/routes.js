@@ -27,6 +27,13 @@ const PAID_ONLINE = ['card', 'alif', 'dc'];
 
 // ---------- helpers ----------
 
+// booking + its guest token (never sent to clients, only compared)
+async function findGuestable(id) {
+  const [item] = await q(`SELECT ${BOOKING}, guest_token AS "guestToken" FROM bookings WHERE id = $1`, [toId(id)]);
+  if (!item) throw new HttpError(404, 'Booking not found');
+  return item;
+}
+
 function toId(id) {
   const n = Number(id);
   return Number.isInteger(n) && n > 0 ? n : 0;
@@ -199,6 +206,17 @@ async function needUser(req) {
   const [user] = payload ? await q('SELECT id, name, email, phone, role FROM users WHERE id = $1', [toId(payload.sub)]) : [];
   if (!user) throw new HttpError(401, 'Login required');
   return user;
+}
+
+// logged-in user, or null for a guest (a bad/expired token still counts as an error)
+async function optionalUser(req) {
+  return req.headers.authorization ? needUser(req) : null;
+}
+
+// guest bookings: the token from x-guest-token proves the booking belongs to this browser
+function guestOwns(req, booking, token) {
+  const given = String(token ?? req.headers['x-guest-token'] ?? '');
+  return booking.userId === null && given.length >= 32 && given === booking.guestToken;
 }
 
 async function needAdmin(req) {
@@ -468,8 +486,9 @@ export const routes = {
   },
 
   // bookings
+  // logged in: the booking is the user's. Guest (no login): name + phone only, the answer carries guestToken
   'POST /bookings': async ({ req, body }) => {
-    const user = await needUser(req);
+    const user = await optionalUser(req);
     required(body, ['sessionId', 'seats', 'name', 'phone']);
     // who comes to the show (can be someone else than the account owner)
     const name = cleanName(body.name);
@@ -494,14 +513,15 @@ export const routes = {
       }
 
       const total = seats.reduce((sum, seat) => sum + seatPrice(session, full.hall, Number(seat.split('-')[0])), 0);
+      const guestToken = user ? null : randomBytes(24).toString('hex');
       const [booking] = await q(
-        `INSERT INTO bookings (session_id, user_id, seats, total, payment, contact_name, contact_phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${BOOKING}`,
-        [session.id, user.id, seats, total, payment, name, phone], db,
+        `INSERT INTO bookings (session_id, user_id, seats, total, payment, contact_name, contact_phone, guest_token)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${BOOKING}`,
+        [session.id, user?.id ?? null, seats, total, payment, name, phone, guestToken], db,
       );
       // accounts made before phones existed: remember the first one given
-      await q(`UPDATE users SET phone = $2 WHERE id = $1 AND phone = ''`, [user.id, phone], db);
-      return booking;
+      if (user) await q(`UPDATE users SET phone = $2 WHERE id = $1 AND phone = ''`, [user.id, phone], db);
+      return guestToken ? { ...booking, guestToken } : booking;
     });
   },
 
@@ -509,6 +529,14 @@ export const routes = {
     const user = await needUser(req);
     await expireReservations();
     return withSession(await q(`SELECT ${BOOKING} FROM bookings WHERE user_id = $1 ORDER BY id DESC`, [user.id]));
+  },
+
+  // guest: their bookings by the tokens kept in the browser ("?tokens=a,b")
+  'GET /bookings/guest': async ({ query }) => {
+    const tokens = String(query.tokens ?? '').split(',').filter((x) => x.length >= 32).slice(0, 50);
+    if (!tokens.length) return [];
+    await expireReservations();
+    return withSession(await q(`SELECT ${BOOKING}, guest_token AS "guestToken" FROM bookings WHERE user_id IS NULL AND guest_token = ANY($1) ORDER BY id DESC`, [tokens]));
   },
 
   'GET /bookings': async ({ req }) => {
@@ -544,11 +572,11 @@ export const routes = {
 
   // pay a reserved booking later
   'POST /bookings/:id/pay': async ({ req, params, body }) => {
-    const user = await needUser(req);
+    const user = await optionalUser(req);
     if (!PAYMENTS.includes(body.payment)) throw new HttpError(400, 'Unknown payment method');
     await expireReservations();
-    const booking = await findOne('bookings', params.id, 'Booking');
-    if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+    const booking = await findGuestable(params.id);
+    if (user ? booking.userId !== user.id : !guestOwns(req, booking, body.guestToken)) throw new HttpError(403, 'Not your booking');
     if (booking.status === 'expired') throw new HttpError(400, 'Reservation expired');
     if (booking.status !== 'active') throw new HttpError(400, 'Booking is cancelled');
     if (booking.payment) throw new HttpError(400, 'Already paid');
@@ -561,13 +589,13 @@ export const routes = {
 
   // user: cancel (kept as "cancelled"), admin: delete for good
   'DELETE /bookings/:id': async ({ req, params }) => {
-    const user = await needUser(req);
-    const booking = await findOne('bookings', params.id, 'Booking');
-    if (user.role === 'admin') {
+    const user = await optionalUser(req);
+    const booking = await findGuestable(params.id);
+    if (user?.role === 'admin') {
       await q('DELETE FROM bookings WHERE id = $1', [booking.id]);
       return { ok: true };
     }
-    if (booking.userId !== user.id) throw new HttpError(403, 'Not your booking');
+    if (user ? booking.userId !== user.id : !guestOwns(req, booking)) throw new HttpError(403, 'Not your booking');
     if (booking.status !== 'active') throw new HttpError(400, 'Booking is not active');
     if (PAID_ONLINE.includes(booking.payment)) throw new HttpError(400, 'A paid booking can not be cancelled');
     const [session] = await q(`SELECT starts_at AS "startsAt" FROM sessions WHERE id = $1`, [booking.sessionId]);

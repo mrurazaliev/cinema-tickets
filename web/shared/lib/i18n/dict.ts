@@ -259,6 +259,19 @@ const ru = {
   hallFilter: "Зал",
   buy: "Купить",
   searchMovies: "Поиск фильма, жанра, актёра...",
+  guest: "Гость",
+  guestNote: "Без регистрации: достаточно имени и телефона. Билеты сохранятся в этом браузере в «Мои билеты». Есть аккаунт?",
+  guestTicketsNote: "Билеты, купленные без входа, хранятся в этом браузере. Войдите, чтобы увидеть билеты аккаунта.",
+  map2d: "2D",
+  map3d: "3D",
+  zoomIn: "Приблизить",
+  zoomOut: "Отдалить",
+  recenter: "По центру",
+  standard: "Обычное",
+  viewFromSeat: "Вид с места",
+  confirmBooking: "Подтвердить бронь",
+  bookingSummary: "Ваш заказ",
+  dragHint: "Тяните, чтобы двигать зал. Нажмите на кресло, чтобы выбрать.",
 };
 
 export type Dict = typeof ru;
@@ -521,6 +534,19 @@ const tj: Dict = {
   hallFilter: "Толор",
   buy: "Харидан",
   searchMovies: "Ҷустуҷӯи филм, жанр, актёр...",
+  guest: "Меҳмон",
+  guestNote: "Бе бақайдгирӣ: ном ва телефон кифоя аст. Чиптаҳо дар ҳамин браузер дар «Чиптаҳои ман» нигоҳ дошта мешаванд. Аккаунт доред?",
+  guestTicketsNote: "Чиптаҳое, ки бе воридшавӣ харида шудаанд, дар ҳамин браузер нигоҳ дошта мешаванд. Барои дидани чиптаҳои аккаунт ворид шавед.",
+  map2d: "2D",
+  map3d: "3D",
+  zoomIn: "Наздик кардан",
+  zoomOut: "Дур кардан",
+  recenter: "Ба марказ",
+  standard: "Оддӣ",
+  viewFromSeat: "Намуд аз ҷой",
+  confirmBooking: "Тасдиқи брон",
+  bookingSummary: "Фармоиши шумо",
+  dragHint: "Барои ҳаракат кашед. Барои интихоб ба курсӣ пахш кунед.",
 };
 
 const en: Dict = {
@@ -781,6 +807,19 @@ const en: Dict = {
   hallFilter: "Hall",
   buy: "Buy",
   searchMovies: "Search movie, genre, cast...",
+  guest: "Guest",
+  guestNote: "No account needed: just your name and phone. Your tickets are kept in this browser under My Tickets. Have an account?",
+  guestTicketsNote: "Tickets bought without signing in are kept in this browser. Sign in to see your account's tickets.",
+  map2d: "2D",
+  map3d: "3D",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  recenter: "Recenter",
+  standard: "Standard",
+  viewFromSeat: "View from seat",
+  confirmBooking: "Confirm Booking",
+  bookingSummary: "Booking Summary",
+  dragHint: "Drag to move the hall. Tap a seat to pick it.",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };

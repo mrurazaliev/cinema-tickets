@@ -10,7 +10,7 @@ export class ApiError extends Error {
 }
 
 // Server-only fetch to our Node API. Sends the access token (JWT) from the cookie.
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
 
   const res = await fetch(`${API}${path}`, {
@@ -18,6 +18,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init.headers,
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
     cache: "no-store",

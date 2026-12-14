@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api, ApiError } from "@/shared/api/server";
+import { getUser } from "@/features/auth/session";
+import { guestTokenFor, rememberGuestBooking } from "@/shared/api/guest";
+import type { Booking } from "@/shared/api/types";
 
 export type PayState = { error: string | null };
 
@@ -29,8 +32,15 @@ export async function payAndBook(_prev: PayState, form: FormData): Promise<PaySt
   if (!bookingId && !/^(\+?992)?\d{9}$|^\+\d{9,15}$/.test(contactPhone)) return { error: "phone" };
 
   try {
-    if (bookingId) await api(`/bookings/${bookingId}/pay`, { method: "POST", body: { payment } });
-    else await api("/bookings", { method: "POST", body: { sessionId, seats, payment, name, phone: contactPhone } });
+    // no login = guest booking: the API returns a token that we keep in this browser's cookie
+    const guest = !(await getUser());
+    if (bookingId) {
+      const guestToken = guest ? await guestTokenFor(bookingId) : undefined;
+      await api(`/bookings/${bookingId}/pay`, { method: "POST", body: { payment, guestToken } });
+    } else {
+      const booking = await api<Booking>("/bookings", { method: "POST", body: { sessionId, seats, payment, name, phone: contactPhone } });
+      if (booking.guestToken) await rememberGuestBooking(booking.guestToken);
+    }
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
