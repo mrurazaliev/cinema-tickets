@@ -28,15 +28,15 @@ export function LinkMenu({ label, options }: { label: React.ReactNode; options: 
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex h-8 items-center gap-2 rounded-lg border bg-card px-3 text-xs hover:border-foreground/30"
+        className="flex h-10 items-center gap-2 rounded-lg border bg-card px-3 text-sm hover:border-white/20 aria-expanded:border-primary/50"
       >
         {label}
         <ChevronDown className={cn("size-3.5 text-muted-foreground transition", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 max-h-80 min-w-40 overflow-y-auto rounded-lg border bg-popover p-1 shadow-2xl">
+        <div className="absolute right-0 z-20 mt-1 max-h-80 min-w-44 overflow-y-auto rounded-lg border bg-popover p-1 shadow-2xl">
           {options.map((o) => (
-            <Link key={o.href} href={o.href} onClick={() => setOpen(false)} className={cn("block rounded-md px-3 py-1.5 text-xs hover:bg-accent", o.active && "text-primary")}>
+            <Link key={o.href} href={o.href} onClick={() => setOpen(false)} className={cn("block rounded-md px-3 py-2 text-sm hover:bg-accent", o.active && "bg-primary/10 text-foreground")}>
               {o.label}
             </Link>
           ))}

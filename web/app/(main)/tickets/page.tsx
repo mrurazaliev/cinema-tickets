@@ -77,7 +77,7 @@ export default async function MyTicketsPage({ searchParams }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-lg border bg-card p-1 text-sm">
           {tabs.map(([key, label]) => (
-            <Link key={key} href={`/my-tickets?tab=${key}`} className={cn("rounded-md px-3 py-1.5", tab === key ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}>
+            <Link key={key} href={`/tickets?tab=${key}`} className={cn("rounded-md px-3 py-1.5", tab === key ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}>
               {label}
               {key !== "cancelled" && ` (${groups[key].length})`}
             </Link>

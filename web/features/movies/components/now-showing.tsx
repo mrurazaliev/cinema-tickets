@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ClockIcon, StarIcon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
+import { TiltCard } from "./tilt-card";
 import type { Movie } from "@/shared/api/types";
 
 type Item = { movie: Movie; title: string; duration: string };
@@ -51,14 +52,14 @@ export function NowShowing({ items, title }: { items: Item[]; title: string }) {
         <button onClick={() => scroll(-1)} aria-label="Previous" className="absolute -left-4 top-1/2 z-10 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-primary/40 backdrop-blur hover:bg-primary/70 md:grid">
           <ChevronLeft className="size-4" />
         </button>
-        <div ref={ref} onScroll={onScroll} className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto py-1">
+        <div ref={ref} onScroll={onScroll} className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 py-3">
           {items.map(({ movie, title, duration }, i) => (
+            <TiltCard key={movie.id} className="w-[72%] shrink-0 snap-start rounded-xl sm:w-[calc((100%-3.75rem)/4.25)]">
             <Link
-              key={movie.id}
               href={`/movies/${movie.id}`}
               className={cn(
-                "group relative aspect-[3/4] w-[72%] shrink-0 snap-start overflow-hidden rounded-xl border transition sm:w-[calc((100%-3.75rem)/4.25)]",
-                i === index ? "border-2 border-primary shadow-[0_0_30px_-6px_rgb(225_29_72/0.7)]" : "hover:border-foreground/30",
+                "group relative block aspect-[3/4] overflow-hidden rounded-xl border transition",
+                i === index ? "border-primary/80 shadow-[0_0_30px_-6px_rgb(225_29_72/0.7)]" : "hover:border-primary/50",
               )}
             >
               {movie.poster ? (
@@ -81,6 +82,7 @@ export function NowShowing({ items, title }: { items: Item[]; title: string }) {
                 </div>
               </div>
             </Link>
+            </TiltCard>
           ))}
         </div>
         <button onClick={() => scroll(1)} aria-label="Next" className="absolute -right-4 top-1/2 z-10 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-primary/40 backdrop-blur hover:bg-primary/70 md:grid">

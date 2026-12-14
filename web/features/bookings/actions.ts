@@ -5,6 +5,6 @@ import { api } from "@/shared/api/server";
 
 export async function cancelBooking(formData: FormData) {
   await api(`/bookings/${formData.get("id")}`, { method: "DELETE" });
-  revalidatePath("/my-tickets");
+  revalidatePath("/tickets");
   revalidatePath("/admin/bookings");
 }

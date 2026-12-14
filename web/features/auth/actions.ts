@@ -30,7 +30,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   }
   // only our own pages (a "next" like https://evil.site is ignored); logged-in users start at the showtimes
   const next = String(formData.get("next") ?? "");
-  redirect(next.startsWith("/") && !next.startsWith("//") && next !== "/" ? next : role === "admin" ? "/admin" : "/showtimes");
+  redirect(next.startsWith("/") && !next.startsWith("//") && next !== "/" ? next : role === "admin" ? "/admin" : "/movies");
 }
 
 export async function register(_: FormState, formData: FormData): Promise<FormState> {
@@ -47,7 +47,7 @@ export async function register(_: FormState, formData: FormData): Promise<FormSt
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
-  redirect("/showtimes");
+  redirect("/movies");
 }
 
 export async function logout() {
