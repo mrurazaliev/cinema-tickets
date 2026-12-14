@@ -13,3 +13,7 @@ services:
         sync: false
       - key: WEB_ORIGIN # your Vercel address, e.g. https://cinema-tickets.vercel.app
         sync: false
+      - key: JWT_ACCESS_SECRET # Render makes a random value
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true

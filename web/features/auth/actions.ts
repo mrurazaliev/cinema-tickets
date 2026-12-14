@@ -5,12 +5,15 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { api, ApiError } from "@/shared/api/server";
 import type { User } from "@/shared/api/types";
+import { REFRESH_COOKIE, tokenCookies, type TokenPair } from "@/shared/api/tokens";
 
-type AuthResponse = { token: string; user: User };
+type AuthResponse = TokenPair & { user: User };
 export type FormState = { error: string } | null;
 
-async function saveToken(token: string) {
-  (await cookies()).set("token", token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 });
+async function saveTokens(data: AuthResponse) {
+  const jar = await cookies();
+  for (const c of tokenCookies(data)) jar.set(c);
+  jar.delete("token"); // the old single login cookie, before JWT
 }
 
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
@@ -19,7 +22,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
       method: "POST",
       body: { email: formData.get("email"), password: formData.get("password") },
     });
-    await saveToken(data.token);
+    await saveTokens(data);
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
@@ -36,7 +39,7 @@ export async function register(_: FormState, formData: FormData): Promise<FormSt
       method: "POST",
       body: { name: formData.get("name"), email: formData.get("email"), password: formData.get("password") },
     });
-    await saveToken(data.token);
+    await saveTokens(data);
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
@@ -44,10 +47,12 @@ export async function register(_: FormState, formData: FormData): Promise<FormSt
 }
 
 export async function logout() {
+  const jar = await cookies();
   try {
-    await api("/auth/logout", { method: "POST" });
+    // revoke the refresh token on the API; the access token runs out by itself
+    await api("/auth/logout", { method: "POST", body: { refresh_token: jar.get(REFRESH_COOKIE)?.value } });
   } catch {}
-  (await cookies()).delete("token");
+  for (const name of ["access_token", "refresh_token", "token"]) jar.delete(name);
   redirect("/");
 }
 

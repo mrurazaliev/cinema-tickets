@@ -1,5 +1,8 @@
 import { q, transaction } from './db.js';
-import { hashPassword, checkPassword, newToken, publicUser } from './auth.js';
+import {
+  hashPassword, checkPassword, publicUser, signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken,
+  ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS, tooManyTries,
+} from './auth.js';
 import { HttpError } from './http.js';
 import { randomBytes } from 'node:crypto';
 
@@ -173,19 +176,11 @@ async function withSession(bookings, { users = false } = {}) {
   }));
 }
 
-function tokenOf(req) {
-  return (req.headers.authorization ?? '').replace('Bearer ', '');
-}
-
+// "Authorization: Bearer <access token>" -> the user (read fresh, so a changed role or deleted user counts at once)
 async function needUser(req) {
-  const token = tokenOf(req);
-  const [user] = token
-    ? await q(
-      `SELECT u.id, u.name, u.email, u.role FROM tokens t JOIN users u ON u.id = t.user_id
-       WHERE t.token = $1 AND t.created_at > now() - interval '30 days'`,
-      [token],
-    )
-    : [];
+  const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+  const payload = token ? verifyAccessToken(token) : null;
+  const [user] = payload ? await q('SELECT id, name, email, role FROM users WHERE id = $1', [toId(payload.sub)]) : [];
   if (!user) throw new HttpError(401, 'Login required');
   return user;
 }
@@ -196,12 +191,26 @@ async function needAdmin(req) {
   return user;
 }
 
-async function login(user) {
-  const token = newToken();
-  // old tokens are useless after 30 days: clean them up on each login
-  await q(`DELETE FROM tokens WHERE created_at < now() - interval '30 days'`);
-  await q('INSERT INTO tokens (token, user_id) VALUES ($1, $2)', [token, user.id]);
-  return { token, user: publicUser(user) };
+// new access + refresh token pair (same shape as the task manager API)
+async function login(user, db) {
+  await q(`DELETE FROM refresh_tokens WHERE expires_at < now() - interval '1 day'`, [], db); // tidy up old rows
+  const [record] = await q(
+    `INSERT INTO refresh_tokens (user_id, expires_at) VALUES ($1, now() + make_interval(secs => $2)) RETURNING id`,
+    [user.id, REFRESH_TTL_SECONDS], db,
+  );
+  return {
+    access_token: signAccessToken(user.id),
+    refresh_token: signRefreshToken(user.id, record.id),
+    expires_in: ACCESS_TTL_SECONDS,
+    refresh_expires_in: REFRESH_TTL_SECONDS,
+    user: publicUser(user),
+  };
+}
+
+// password guessing: 10 tries a minute per email. (Not per IP: every request comes from the Next.js server,
+// so all visitors share one IP here.)
+function limit(email) {
+  if (tooManyTries(`login|${email}`)) throw new HttpError(429, 'Too many tries, wait a minute');
 }
 
 // "https://www.youtube.com/watch?v=abc123DEF45", "youtu.be/abc123DEF45" or just "abc123DEF45" -> "abc123DEF45"
@@ -340,7 +349,9 @@ export const routes = {
 
   'POST /auth/login': async ({ body }) => {
     required(body, ['email', 'password']);
-    const [user] = await q('SELECT * FROM users WHERE email = $1', [String(body.email).toLowerCase().trim()]);
+    const email = String(body.email).toLowerCase().trim();
+    limit(email);
+    const [user] = await q('SELECT * FROM users WHERE email = $1', [email]);
     if (!user || !(await checkPassword(String(body.password), user.password))) {
       throw new HttpError(401, 'Wrong email or password');
     }
@@ -349,8 +360,32 @@ export const routes = {
 
   'GET /auth/me': async ({ req }) => needUser(req),
 
-  'POST /auth/logout': async ({ req }) => {
-    await q('DELETE FROM tokens WHERE token = $1', [tokenOf(req)]);
+  // { refresh_token } -> new pair. The old refresh token is revoked (rotation), so it works only once.
+  // 10 s of grace: the browser may open two pages at the same moment with the same old token,
+  // and the second one must not log the user out.
+  'POST /auth/refresh': async ({ body }) => {
+    required(body, ['refresh_token']);
+    const payload = verifyRefreshToken(String(body.refresh_token));
+    if (!payload?.jti) throw new HttpError(401, 'Invalid or expired refresh token');
+    return transaction(async (db) => {
+      const [row] = await q(
+        `UPDATE refresh_tokens SET revoked_at = coalesce(revoked_at, now())
+         WHERE id = $1 AND user_id = $2 AND expires_at > now()
+           AND (revoked_at IS NULL OR (revoked_at > now() - interval '10 seconds' AND NOT logged_out))
+         RETURNING user_id`,
+        [payload.jti, toId(payload.sub)], db,
+      );
+      if (!row) throw new HttpError(401, 'Refresh token has been revoked or expired');
+      const [user] = await q('SELECT id, name, email, role FROM users WHERE id = $1', [row.user_id], db);
+      if (!user) throw new HttpError(401, 'Invalid or expired refresh token');
+      return login(user, db);
+    });
+  },
+
+  // { refresh_token } -> revoked. The access token simply runs out (15 min).
+  'POST /auth/logout': async ({ body }) => {
+    const payload = body.refresh_token ? verifyRefreshToken(String(body.refresh_token)) : null;
+    if (payload?.jti) await q('UPDATE refresh_tokens SET revoked_at = coalesce(revoked_at, now()), logged_out = true WHERE id = $1', [payload.jti]);
     return { ok: true };
   },
 

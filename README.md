@@ -13,7 +13,7 @@ createdb -U postgres cinema
 
 # 1. API on :4000
 cd server
-cp .env.example .env   # set DATABASE_URL to your postgres user/password
+cp .env.example .env   # set DATABASE_URL, and JWT_ACCESS_SECRET + JWT_REFRESH_SECRET (two different random strings, 32+ chars)
 npm install
 npm run dev            # creates the tables and sample data on first start
 npm run seed           # (any time) drops all tables and fills them again
@@ -34,10 +34,11 @@ server/src
   index.js      node:http server + router
   routes.js     auth, movies, genres, halls, sessions, bookings, payments, uploads
   db.js         PostgreSQL pool (pg), transactions, table setup + sample data
-  schema.sql    tables: users, tokens, movies, genres, movie_genres, halls, sessions, bookings, uploads
+  schema.sql    tables: users, refresh_tokens, movies, genres, movie_genres, halls, sessions, bookings, uploads
   seed-data.js  sample movies, halls, showtimes, bookings
-  auth.js       password hash + tokens
+  auth.js       password hash, JWT access/refresh tokens (jsonwebtoken), login try limit
 web/
+  proxy.ts      gets a new access token with the refresh token when the short one runs out
   app/          pages (Server Components): /, /movies/[id], /sessions/[id], /checkout, /halls, /halls/[id],
                 /login, /register, /my-tickets, /admin/{movies,genres,halls,sessions,sessions/[id],bookings}
   features/     movies, halls, sessions (seat map, Zustand store, TanStack Query), auth, bookings, admin
@@ -67,3 +68,12 @@ Admin poster upload stores the image in PostgreSQL (`uploads` table) and serves 
 ## Deploy
 
 Web on Vercel, API on Render, PostgreSQL on Neon. Step by step: [DEPLOY.md](DEPLOY.md).
+
+## Login (JWT, same scheme as the task manager backend)
+
+- `POST /auth/login` and `/auth/register` return `{ access_token, refresh_token, expires_in, refresh_expires_in, user }`.
+- `access_token`: JWT `{ sub }` signed with `JWT_ACCESS_SECRET`, lives `JWT_ACCESS_TTL` (15m). Sent as `Authorization: Bearer ...`.
+- `refresh_token`: JWT `{ sub, jti }` signed with `JWT_REFRESH_SECRET`, lives `JWT_REFRESH_TTL` (7d). `jti` is a row in `refresh_tokens`.
+- `POST /auth/refresh { refresh_token }` gives a new pair and revokes the old refresh token (10 s grace for pages opened at once).
+- `POST /auth/logout { refresh_token }` revokes it.
+- The site keeps both in httpOnly cookies; `web/proxy.ts` refreshes the pair before a page loads.
