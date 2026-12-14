@@ -304,6 +304,7 @@ const ru = {
   serverWaking: "Сервер просыпается, попробуйте ещё раз через несколько секунд",
   nowInHall: "Сейчас в зале",
   nextInHall: "Далее в зале",
+  heroBigScreen: "Забронируй свой вечер на большом экране",
 };
 
 export type Dict = typeof ru;
@@ -611,6 +612,7 @@ const tj: Dict = {
   serverWaking: "Сервер бедор мешавад, пас аз чанд сония боз кӯшиш кунед",
   nowInHall: "Ҳоло дар толор",
   nextInHall: "Баъдӣ дар толор",
+  heroBigScreen: "Шоми худро дар экрани калон банд кунед",
 };
 
 const en: Dict = {
@@ -916,6 +918,7 @@ const en: Dict = {
   serverWaking: "The server is waking up, try again in a few seconds",
   nowInHall: "Now in this hall",
   nextInHall: "Next in this hall",
+  heroBigScreen: "Book Your Big-Screen Escape",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };

@@ -4,19 +4,20 @@ import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
 import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, genreLabel, movieGenreText } from "@/shared/lib/format";
-import { NowShowing, Poster } from "@/features/movies";
+import { NowShowing, Poster, PosterStrip3D } from "@/features/movies";
 import { HallBadge } from "@/features/halls";
 import { buttonVariants } from "@/shared/ui/button";
 import { LinkMenu } from "@/shared/ui/menu";
 import { LinkTabs } from "@/shared/ui/tabs";
-import { CalendarIcon, SearchIcon } from "@/shared/ui/icons";
+import { CalendarIcon, RadioIcon, SearchIcon, TicketIcon } from "@/shared/ui/icons";
+import { Badge } from "@/shared/ui/badge";
 import type { Hall, Movie, Session, Genre } from "@/shared/api/types";
 
 type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string; genre?: string };
 const FORMATS = ["IMAX", "3D", "2D", "Dolby"];
 const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
 
-// Movies: now-showing carousel on top, then every showtime as a ticket card with filters
+// Home page: hero with the 3D poster row, now-showing carousel, then every showtime as a ticket card with filters
 export default async function MoviesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const lang = await getLang();
@@ -66,10 +67,44 @@ export default async function MoviesPage({ searchParams }: { searchParams: Promi
     const label = d === today ? t.today : d === tomorrow ? t.tomorrow : new Intl.DateTimeFormat(locales[lang], { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE }).format(new Date(s.startsAt));
     return `${label} • ${formatTime(s.startsAt)}`;
   };
+  // hero row: 5 best-rated movies on sale; "Buy ticket" opens the seat choice of the next show
+  const nextShow = new Map<number, Session>();
+  for (const s of bookable) if (!nextShow.has(s.movieId)) nextShow.set(s.movieId, s);
+  const hero = [...onSale].sort((a, b) => b.rating - a.rating).slice(0, 5);
+
   const pickedHall = halls.find((h) => h.id === Number(params.hall));
 
   return (
-    <main className="mx-auto max-w-7xl space-y-12 px-4 py-8">
+    <main className="relative mx-auto max-w-7xl space-y-12 px-4 py-8">
+      <div className="pointer-events-none absolute -top-32 right-[-10%] -z-10 h-[620px] w-[760px] rounded-full bg-primary/12 blur-[140px]" />
+      <section className="grid items-center gap-8 lg:grid-cols-[1fr_1.25fr]">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">{t.heroKicker}</p>
+          <h1 className="mt-4 text-4xl font-extrabold uppercase leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">{t.heroBigScreen}</h1>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">{t.heroSub}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="#showtimes" className={buttonVariants({ size: "lg" })}>
+              <TicketIcon className="size-5" /> {t.getTicketsNow}
+            </Link>
+            <Link href="/halls" className={buttonVariants({ size: "lg", variant: "glass" })}>{t.halls}</Link>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Badge variant="muted"><RadioIcon className="size-3" /> Dolby Atmos</Badge>
+            <Badge variant="muted">IMAX</Badge>
+            <Badge variant="muted">3D</Badge>
+          </div>
+        </div>
+        <PosterStrip3D
+          buyLabel={t.buyTicket}
+          items={hero.map((m) => ({
+            movie: m,
+            title: movieTitle(m, lang),
+            genre: movieGenreText(m, genres, lang).replace(" • ", " / "),
+            bookHref: `/booking/${nextShow.get(m.id)!.id}`,
+          }))}
+        />
+      </section>
+
       <NowShowing
         title={t.nowShowing}
         items={onSale.map((movie) => ({ movie: { ...movie, genre: movieGenreText(movie, genres, lang) }, title: movieTitle(movie, lang), duration: formatDuration(movie.duration) }))}
