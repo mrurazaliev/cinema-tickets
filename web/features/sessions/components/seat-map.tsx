@@ -245,7 +245,7 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
                 imax={imax}
                 title={title}
                 view={pov}
-                poster={movie.poster || undefined}
+                poster={movie.poster ? `/api/poster?src=${encodeURIComponent(movie.poster)}` : undefined}
                 startZoom={typeof window !== "undefined" && window.innerWidth < 640 ? 1.3 : 1}
                 control={hall3d}
                 ticket={ticketFor}
