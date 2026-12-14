@@ -46,7 +46,7 @@ export function SidebarLinks({ labels, horizontal }: { labels: Labels; horizonta
         );
       })}
       <div className="my-3 border-t" />
-      <Link href="/movies" className="flex h-10 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-accent hover:text-foreground">
+      <Link href="/" className="flex h-10 items-center gap-3 rounded-lg px-3 text-muted-foreground hover:bg-accent hover:text-foreground">
         <ChevronLeft className="size-4" /> {labels.site}
       </Link>
     </nav>

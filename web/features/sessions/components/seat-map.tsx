@@ -216,22 +216,29 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
             fakeFull && "fixed inset-0 z-[100] h-[100dvh] rounded-none sm:h-[100dvh]",
           )}
         >
-          {/* legend and controls sit on top of the hall, so they never scroll away from it */}
-          <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent p-3 pb-6 [&_button]:pointer-events-auto", pov && use3d && "hidden")}>
-            <div className="mr-auto flex flex-wrap gap-1.5 text-[11px]">
-              <Legend className={use3d ? "border-[#7a2a37] bg-[#5e1f2a]" : "border-white/15 bg-[#1C1C22]"} label={t.standard} />
-              <Legend className={use3d ? "border-amber-500/60 bg-[#8a6424]" : "border-amber-500/50 bg-amber-500/15"} label="VIP" />
-              <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
-              <Legend className="border-white/10 bg-zinc-800/70 opacity-40" label={t.taken} />
-              {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
-            </div>
-            <div className="flex rounded-lg border bg-background p-0.5">
+          {/* legend and controls sit on top of the hall, so they never scroll away from it.
+              In 3D the screen with the poster is at the top, so the legend goes to the bottom there. */}
+          <div className={cn("pointer-events-none absolute right-0 top-0 z-10 flex gap-2 p-3 [&_button]:pointer-events-auto", pov && use3d && "hidden")}>
+            <div className="flex rounded-lg border bg-background/90 p-0.5 backdrop-blur">
               <IconBtn label={t.zoomIn} onClick={() => zoomStep(1)}><ZoomInIcon className="size-4" /></IconBtn>
               <IconBtn label={t.zoomOut} onClick={() => zoomStep(-1)}><ZoomOutIcon className="size-4" /></IconBtn>
             </div>
-            <button type="button" onClick={recenter} className="flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-semibold hover:bg-accent">
+            <button type="button" onClick={recenter} className="flex h-9 items-center gap-1.5 rounded-lg border bg-background/90 px-3 text-xs font-semibold backdrop-blur hover:bg-accent">
               <FocusIcon className="size-3.5" /> {t.recenter}
             </button>
+          </div>
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-x-0 z-10 flex flex-wrap gap-1.5 p-3 text-[11px]",
+              use3d ? "bottom-0 bg-gradient-to-t from-[#0b0b0e] via-[#0b0b0e]/70 to-transparent pt-8" : "top-0 pr-44 bg-gradient-to-b from-[#0b0b0e] via-[#0b0b0e]/80 to-transparent pb-6",
+              pov && use3d && "hidden",
+            )}
+          >
+            <Legend className={use3d ? "border-[#7a2a37] bg-[#5e1f2a]" : "border-white/15 bg-[#1C1C22]"} label={t.standard} />
+            <Legend className={use3d ? "border-amber-500/60 bg-[#8a6424]" : "border-amber-500/50 bg-amber-500/15"} label="VIP" />
+            <Legend className="border-[#FB7185] bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]" label={t.selected} />
+            <Legend className="border-white/10 bg-zinc-800/70 opacity-40" label={t.taken} />
+            {luxury && <Badge variant="gold" className="text-[11px]">{t.luxuryNote}</Badge>}
           </div>
           {use3d && (
             <>
@@ -368,7 +375,11 @@ export function SeatMap({ initial, t, title, when, hallLabel }: Props) {
             </div>
           )}
 
-          {!pov && <p className="pointer-events-none absolute bottom-2.5 left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground/70 sm:block">{use3d ? t.hallHint : t.dragHint}</p>}
+          {!pov && (
+            <p className={cn("pointer-events-none absolute hidden whitespace-nowrap text-[11px] text-muted-foreground/70 sm:block", use3d ? "bottom-4 right-4 hidden lg:block" : "bottom-2.5 left-1/2 -translate-x-1/2")}>
+              {use3d ? t.hallHint : t.dragHint}
+            </p>
+          )}
         </div>
       </div>
 

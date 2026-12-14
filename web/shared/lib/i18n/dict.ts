@@ -301,6 +301,10 @@ const ru = {
   hallHint: "Тяните, чтобы повернуть зал. Нажмите на кресло, чтобы сесть в него.",
   open3d: "Открыть зал в 3D",
   tourHint: "Тяните, чтобы повернуть зал, колёсиком или двумя пальцами — приблизить. Нажмите на кресло, чтобы сесть.",
+  serverWaking: "Сервер просыпается, попробуйте ещё раз через несколько секунд",
+  nowInHall: "Сейчас в зале",
+  nextInHall: "Далее в зале",
+  heroBigScreen: "Забронируй свой вечер на большом экране",
 };
 
 export type Dict = typeof ru;
@@ -605,6 +609,10 @@ const tj: Dict = {
   hallHint: "Барои гардондани толор кашед. Барои нишастан ба курсӣ пахш кунед.",
   open3d: "Толорро дар 3D кушоед",
   tourHint: "Барои гардондан кашед, бо чарх ё ду ангушт наздик кунед. Барои нишастан ба курсӣ пахш кунед.",
+  serverWaking: "Сервер бедор мешавад, пас аз чанд сония боз кӯшиш кунед",
+  nowInHall: "Ҳоло дар толор",
+  nextInHall: "Баъдӣ дар толор",
+  heroBigScreen: "Шоми худро дар экрани калон банд кунед",
 };
 
 const en: Dict = {
@@ -907,6 +915,10 @@ const en: Dict = {
   hallHint: "Drag to turn the hall. Tap a seat to sit in it.",
   open3d: "Open the hall in 3D",
   tourHint: "Drag to turn the hall, wheel or two fingers to zoom. Tap a chair to sit in it.",
+  serverWaking: "The server is waking up, try again in a few seconds",
+  nowInHall: "Now in this hall",
+  nextInHall: "Next in this hall",
+  heroBigScreen: "Book Your Big-Screen Escape",
 };
 
 export const dict: Record<Lang, Dict> = { ru, tj, en };

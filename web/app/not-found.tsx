@@ -10,7 +10,7 @@ export default async function NotFound() {
       <div>
         <p className="text-7xl font-extrabold text-primary">404</p>
         <p className="mt-3 text-muted-foreground">{t.notFound}</p>
-        <Link href="/movies" className={buttonVariants({ className: "mt-6" })}>{t.movies}</Link>
+        <Link href="/" className={buttonVariants({ className: "mt-6" })}>{t.movies}</Link>
       </div>
     </main>
   );

@@ -67,8 +67,13 @@ function parseSeat(seat, hall) {
   return { row, num };
 }
 
-// unpaid reservations older than 1 day free their seats
-async function expireReservations(db) {
+// unpaid reservations older than 1 day free their seats.
+// Plain page reads run it at most once a minute (it's a round trip to a far database);
+// inside a booking transaction (db given) it always runs, so the seat check sees fresh data.
+let lastExpire = 0;
+async function expireReservations(db, force = false) {
+  if (!db && !force && Date.now() - lastExpire < 60_000) return;
+  if (!db) lastExpire = Date.now();
   await q(
     `UPDATE bookings SET status = 'expired'
      WHERE status = 'active' AND payment = '' AND created_at < now() - interval '1 day'`,
@@ -105,15 +110,18 @@ async function withDetails(sessions, db) {
   if (!sessions.length) return [];
   await expireReservations(db);
   const ids = sessions.map((s) => s.id);
-  const movies = await q(`SELECT ${MOVIE} FROM movies WHERE id = ANY($1)`, [sessions.map((s) => s.movieId)], db);
-  const halls = await q(`SELECT ${HALL} FROM halls WHERE id = ANY($1)`, [sessions.map((s) => s.hallId)], db);
-  const taken = await q(
-    `SELECT session_id AS "sessionId", array_agg(seat) AS seats
-     FROM bookings, unnest(seats) AS seat
-     WHERE session_id = ANY($1) AND status = 'active'
-     GROUP BY session_id`,
-    [ids], db,
-  );
+  // three independent reads at once: the database is far from the API, so every round trip counts
+  const [movies, halls, taken] = await Promise.all([
+    q(`SELECT ${MOVIE} FROM movies WHERE id = ANY($1)`, [sessions.map((s) => s.movieId)], db),
+    q(`SELECT ${HALL} FROM halls WHERE id = ANY($1)`, [sessions.map((s) => s.hallId)], db),
+    q(
+      `SELECT session_id AS "sessionId", array_agg(seat) AS seats
+       FROM bookings, unnest(seats) AS seat
+       WHERE session_id = ANY($1) AND status = 'active'
+       GROUP BY session_id`,
+      [ids], db,
+    ),
+  ]);
 
   return sessions.map((session) => {
     const movie = movies.find((m) => m.id === session.movieId) ?? null;
@@ -466,6 +474,8 @@ export const routes = {
     if (query.movieId) where.push(`movie_id = $${params.push(toId(query.movieId))}`);
     if (query.hallId) where.push(`hall_id = $${params.push(toId(query.hallId))}`);
     if (query.upcoming) where.push('starts_at > now()');
+    // today's and later shows, including the ones playing right now (started up to 4 hours ago)
+    if (query.recent) where.push("starts_at > now() - interval '4 hours'");
     const sessions = await q(
       `SELECT ${SESSION} FROM sessions ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY starts_at, id`,
       params,
@@ -574,7 +584,7 @@ export const routes = {
   'POST /bookings/:id/pay': async ({ req, params, body }) => {
     const user = await optionalUser(req);
     if (!PAYMENTS.includes(body.payment)) throw new HttpError(400, 'Unknown payment method');
-    await expireReservations();
+    await expireReservations(undefined, true);
     const booking = await findGuestable(params.id);
     if (user ? booking.userId !== user.id : !guestOwns(req, booking, body.guestToken)) throw new HttpError(403, 'Not your booking');
     if (booking.status === 'expired') throw new HttpError(400, 'Reservation expired');

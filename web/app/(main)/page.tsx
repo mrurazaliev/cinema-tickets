@@ -1,138 +1,167 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getUser } from "@/features/auth/session";
 import { api } from "@/shared/api/server";
 import { getLang } from "@/shared/lib/i18n/server";
 import { dict } from "@/shared/lib/i18n/dict";
-import { dayKey, formatTime, hallName, movieTitle } from "@/shared/lib/format";
-import { cn } from "@/shared/lib/utils";
-import { Poster, PosterCarousel3D } from "@/features/movies";
+import { dayKey, formatDuration, formatTime, movieTitle, TIME_ZONE, hallName, genreLabel, movieGenreText } from "@/shared/lib/format";
+import { Poster, PosterStrip3D } from "@/features/movies";
+import { HallBadge } from "@/features/halls";
 import { buttonVariants } from "@/shared/ui/button";
-import { Badge } from "@/shared/ui/badge";
-import { ArrowRight, CubeIcon, RadioIcon, TicketIcon } from "@/shared/ui/icons";
-import type { Movie, Session } from "@/shared/api/types";
+import { LinkMenu } from "@/shared/ui/menu";
+import { LinkTabs } from "@/shared/ui/tabs";
+import { CalendarIcon, SearchIcon } from "@/shared/ui/icons";
+import type { Hall, Movie, Session, Genre } from "@/shared/api/types";
 
-// Landing page: hero with a 3D poster carousel, three feature cards, and tonight's showtimes.
-export default async function LandingPage() {
+type Params = { day?: string; hall?: string; format?: string; sort?: string; q?: string; genre?: string };
+const FORMATS = ["IMAX", "3D", "2D", "Dolby"];
+const locales = { ru: "ru-RU", tj: "tg-TJ", en: "en-GB" };
+
+// Home page: serif headline over the 3D row of 5 posters, then every showtime as a ticket card with filters
+export default async function MoviesPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
   const lang = await getLang();
   const t = dict[lang];
-  // the landing page is for guests: logged-in users go straight to the movies
-  if (await getUser()) redirect("/movies");
+  const isAdmin = (await getUser())?.role === "admin";
 
-  const [movies, sessions] = await Promise.all([api<Movie[]>("/movies"), api<Session[]>("/sessions?upcoming=1")]);
-  const bookable = sessions.filter((s) => s.bookable);
+  const [allMovies, sessions, halls, genres] = await Promise.all([
+    api<Movie[]>("/movies"),
+    api<Session[]>("/sessions?upcoming=1"),
+    api<Hall[]>("/halls"),
+    api<Genre[]>("/genres"),
+  ]);
 
-  // next bookable showtime of each movie (sessions come sorted by time)
-  const next = new Map<number, Session>();
-  for (const s of bookable) if (!next.has(s.movieId)) next.set(s.movieId, s);
+  // search looks in titles, plot (both languages), genre, director and cast; genre comes from the menu
+  const query = params.q?.trim().toLowerCase();
+  const pickedGenre = genres.find((g) => g.id === Number(params.genre));
+  const movies = allMovies.filter(
+    (m) =>
+      (!query || [m.title, m.titleRu, m.genre, m.description, m.descriptionRu, m.director, m.cast].some((x) => x?.toLowerCase().includes(query))) &&
+      (!pickedGenre || (m.genreIds ?? []).includes(pickedGenre.id)),
+  );
+  const ids = new Set(movies.map((m) => m.id));
+  const bookable = sessions.filter((s) => s.bookable && ids.has(s.movieId));
+  // the carousel shows movies that have showtimes
+  const onSale = movies.filter((m) => bookable.some((s) => s.movieId === m.id));
 
-  // carousel: movies on sale, best rated first
-  const onSale = movies.filter((m) => next.has(m.id)).sort((a, b) => b.rating - a.rating).slice(0, 7);
+  // date tabs: All / Today / Tomorrow
+  const now = new Date();
+  const today = dayKey(now.toISOString());
+  const tomorrow = dayKey(new Date(now.getTime() + 86400000).toISOString());
+  const day = params.day === "today" || params.day === "tomorrow" ? params.day : "all";
 
-  // strip: today's showtimes, grouped by movie (or the next day with shows when today is over)
-  const today = dayKey(new Date().toISOString());
-  const tonight = bookable.filter((s) => dayKey(s.startsAt) === today);
-  const strip = tonight.length ? tonight : bookable.filter((s) => bookable[0] && dayKey(s.startsAt) === dayKey(bookable[0].startsAt));
-  const byMovie = new Map<number, Session[]>();
-  for (const s of strip) byMovie.set(s.movieId, [...(byMovie.get(s.movieId) ?? []), s]);
+  let list = bookable.filter((s) => day === "all" || dayKey(s.startsAt) === (day === "today" ? today : tomorrow));
+  if (params.hall) list = list.filter((s) => s.hallId === Number(params.hall));
+  if (params.format) list = list.filter((s) => (s.format ?? "2D").includes(params.format!));
+  if (params.sort === "price") list = [...list].sort((a, b) => a.finalPrice - b.finalPrice);
+  list = list.slice(0, 36);
+
+  const link = (change: Partial<Params>) => {
+    const next = { ...params, ...change };
+    const qs = Object.entries(next).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join("&");
+    return `${qs ? `/?${qs}` : "/"}#showtimes`;
+  };
+
+  const when = (s: Session) => {
+    const d = dayKey(s.startsAt);
+    const label = d === today ? t.today : d === tomorrow ? t.tomorrow : new Intl.DateTimeFormat(locales[lang], { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE }).format(new Date(s.startsAt));
+    return `${label} • ${formatTime(s.startsAt)}`;
+  };
+  // hero row: 5 best-rated movies on sale; "Buy ticket" opens the seat choice of the next show
+  const nextShow = new Map<number, Session>();
+  for (const s of bookable) if (!nextShow.has(s.movieId)) nextShow.set(s.movieId, s);
+  const hero = [...onSale].sort((a, b) => b.rating - a.rating).slice(0, 5);
+
+  const pickedHall = halls.find((h) => h.id === Number(params.hall));
 
   return (
-    <main className="relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-32 right-[-10%] h-[620px] w-[760px] rounded-full bg-primary/12 blur-[140px]" />
+    <main className="relative mx-auto max-w-7xl space-y-12 px-4 py-8">
+      {/* warm projector light behind the hero */}
+      <div className="pointer-events-none absolute -top-40 left-1/2 -z-10 h-[620px] w-[1100px] -translate-x-1/2 rounded-full bg-primary/10 blur-[150px]" />
+      <section className="pt-2 text-center">
+        <h1 className="mx-auto max-w-4xl text-balance font-serif text-4xl leading-[1.08] text-[#E5483C] sm:text-6xl lg:text-7xl">{t.heroBigScreen}</h1>
+        <PosterStrip3D
+          buyLabel={t.buyTicket}
+          items={hero.map((m) => ({
+            movie: m,
+            title: movieTitle(m, lang),
+            genre: movieGenreText(m, genres, lang).replace(" • ", " / "),
+            duration: formatDuration(m.duration),
+            bookHref: `/booking/${nextShow.get(m.id)!.id}`,
+          }))}
+        />
+      </section>
 
-      <div className="relative mx-auto max-w-7xl px-4">
-        {/* hero */}
-        <section className="grid items-center gap-10 py-12 md:py-16 lg:grid-cols-[1fr_1.1fr]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">{t.heroKicker}</p>
-            <h1 className="mt-4 text-4xl font-extrabold uppercase leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">
-              {t.heroHeadline}
-            </h1>
-            <p className="mt-5 max-w-md text-base leading-relaxed text-muted-foreground">{t.heroSub}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/movies#showtimes" className={buttonVariants({ size: "lg" })}>
-                <TicketIcon className="size-5" /> {t.getTicketsNow}
-              </Link>
-              <Link href="/movies" className={buttonVariants({ size: "lg", variant: "glass" })}>
-                {t.exploreShowtimes}
-              </Link>
-            </div>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Badge variant="muted"><RadioIcon className="size-3" /> Dolby Atmos</Badge>
-              <Badge variant="muted">IMAX</Badge>
-              <Badge variant="muted">3D</Badge>
-            </div>
-          </div>
-
-          <PosterCarousel3D
-            items={onSale.map((m) => ({
-              movie: m,
-              title: movieTitle(m, lang),
-              tag: next.get(m.id)!.format.toUpperCase(),
-              href: `/movies/${m.id}`,
-            }))}
+      <section id="showtimes" className="scroll-mt-20">
+        <h2 className="mb-6 text-center font-serif text-3xl sm:text-4xl">{t.showtimesTickets}</h2>
+        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
+          <LinkTabs
+            items={[
+              { href: link({ day: undefined }), label: t.all, active: day === "all" },
+              { href: link({ day: "today" }), label: t.today, active: day === "today" },
+              { href: link({ day: "tomorrow" }), label: t.tomorrow, active: day === "tomorrow" },
+            ]}
           />
-        </section>
 
-        {/* features */}
-        <section className="grid gap-4 md:grid-cols-3">
-          <Feature icon={<RadioIcon className="size-5" />} title={t.featAtmosTitle} text={t.featAtmosText} />
-          <Feature icon={<CubeIcon className="size-5" />} title={t.featSeatsTitle} text={t.featSeatsText} />
-          <Feature icon={<TicketIcon className="size-5" />} title={t.featWalletTitle} text={t.featWalletText} />
-        </section>
+          <form action="/" className="relative min-w-52 flex-1 sm:max-w-64">
+            {Object.entries(params).filter(([k, v]) => k !== "q" && v).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input name="q" defaultValue={params.q} placeholder={t.searchMovies} className="h-10 w-full rounded-lg border bg-card pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/60" />
+          </form>
 
-        {/* tonight */}
-        <section className="py-12">
-          <div className="mb-5 flex items-center justify-between">
-            <h2 className="flex items-center gap-3 text-xl font-bold">
-              <span className="size-2 rounded-full bg-primary shadow-[0_0_10px] shadow-primary" /> {tonight.length ? t.nowShowingTonight : t.nextShowtimes}
-            </h2>
-            <Link href="/movies" className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-              {t.viewAllShowtimes} <ArrowRight className="size-4" />
-            </Link>
+          <div className="flex flex-wrap gap-2 lg:ml-auto">
+            <LinkMenu
+              label={<span><span className="text-muted-foreground">{t.hallFilter}:</span> {pickedHall ? hallName(pickedHall, lang) : t.all}</span>}
+              options={[{ href: link({ hall: undefined }), label: t.allHalls }, ...halls.filter((h) => h.status !== "wip").map((h) => ({ href: link({ hall: String(h.id) }), label: hallName(h, lang), active: String(h.id) === params.hall }))]}
+            />
+            <LinkMenu
+              label={<span><span className="text-muted-foreground">{t.format}:</span> {params.format ?? t.all}</span>}
+              options={[{ href: link({ format: undefined }), label: t.all }, ...FORMATS.map((f) => ({ href: link({ format: f }), label: f, active: f === params.format }))]}
+            />
+            <LinkMenu
+              label={<span><span className="text-muted-foreground">{t.genre}:</span> {pickedGenre ? genreLabel(pickedGenre, lang) : t.all}</span>}
+              options={[{ href: link({ genre: undefined }), label: t.all }, ...genres.map((g) => ({ href: link({ genre: String(g.id) }), label: genreLabel(g, lang), active: g === pickedGenre }))]}
+            />
+            <LinkMenu
+              label={<span><span className="text-muted-foreground">{t.sort}:</span> {params.sort === "price" ? t.price : t.time}</span>}
+              options={[{ href: link({ sort: undefined }), label: t.time }, { href: link({ sort: "price" }), label: t.price }]}
+            />
           </div>
+        </div>
 
-          {byMovie.size === 0 && <p className="text-muted-foreground">{t.noSessions}</p>}
-          <div className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2">
-            {[...byMovie.values()].map((list) => {
-              const m = list[0].movie!;
-              const title = movieTitle(m, lang);
-              return (
-                <div key={m.id} className="flex w-[300px] shrink-0 snap-start gap-3 rounded-xl border bg-card p-3 transition hover:border-white/20">
-                  <Link href={`/movies/${m.id}`} className="w-16 shrink-0">
-                    <Poster movie={m} title={title} className="aspect-[3/4] rounded-md" />
-                  </Link>
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/movies/${m.id}`} className="block truncate text-sm font-semibold hover:text-primary">{title}</Link>
-                    <p className="truncate text-[11px] text-muted-foreground">{list[0].hall && hallName(list[0].hall, lang)} • {list[0].format}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {list.slice(0, 4).map((s) => (
-                        <Link key={s.id} href={`/booking/${s.id}`} className={cn("rounded-md border px-2 py-1 text-xs font-medium transition hover:border-primary hover:bg-primary/10")}>
-                          {formatTime(s.startsAt)}
-                        </Link>
-                      ))}
-                    </div>
+        {list.length === 0 && <p className="rounded-xl border bg-card p-8 text-center text-muted-foreground">{t.noSessions}</p>}
+
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {list.map((s) => {
+            const movie = s.movie!;
+            const title = movieTitle(movie, lang);
+            return (
+              <div key={s.id} className="group flex gap-4 rounded-xl border bg-card p-3 transition hover:border-white/15 hover:bg-surface">
+                <Link href={`/movies/${movie.id}`} className="w-20 shrink-0">
+                  <Poster movie={movie} title={title} className="aspect-[3/4] rounded-md" />
+                </Link>
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Link href={`/movies/${movie.id}`} className="truncate text-base font-semibold hover:text-primary">{title}</Link>
+                  <div className="flex flex-wrap gap-1.5">
+                    {s.hall && <HallBadge status={s.hall.status} t={t} short prefix={`${t.hall} ${s.hallId}`} />}
+                    <span className="rounded-md border px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">{s.format ?? "2D"}</span>
+                  </div>
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <CalendarIcon className="size-3.5" /> {when(s)}
+                  </span>
+                  <div className="mt-auto flex items-center justify-between pt-1">
+                    <span className="text-lg font-bold">{s.finalPrice} <span className="text-xs font-medium text-muted-foreground">TJS</span></span>
+                    {!isAdmin && <Link href={`/booking/${s.id}`} className={buttonVariants({ size: "sm" })}>{t.buy}</Link>}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
-        <p className="pb-8 text-center text-xs text-muted-foreground/60">
-          {t.posterCredit} · <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline">themoviedb.org</a>
-        </p>
-      </div>
+      <p className="text-center text-xs text-muted-foreground/60">
+        {t.posterCredit} · <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline">themoviedb.org</a>
+      </p>
     </main>
-  );
-}
-
-function Feature({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
-  return (
-    <div className="rounded-xl border bg-card p-5">
-      <span className="grid size-10 place-items-center rounded-lg border border-primary/30 bg-primary/10 text-primary">{icon}</span>
-      <h3 className="mt-4 text-base font-semibold">{title}</h3>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
-    </div>
   );
 }

@@ -16,7 +16,14 @@ const noop = () => {};
 
 // The hall card's seat drawing; a click opens the same 3D hall as on booking, on the whole screen:
 // turn it, zoom it, tap any chair to sit in it and look at the screen.
-export function HallTour({ hall, title, t, children }: { hall: Hall; title: string; t: Dict; children: React.ReactNode }) {
+// The screen shows the movie playing in this hall now (or next), like on booking.
+export function HallTour({ hall, title, movie, t, children }: {
+  hall: Hall;
+  title: string;
+  movie?: { title: string; poster?: string };
+  t: Dict;
+  children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [seat, setSeat] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -70,7 +77,8 @@ export function HallTour({ hall, title, t, children }: { hall: Hall; title: stri
               selected={noSeats}
               vipRow={vipRow}
               imax={hall.name.includes("IMAX")}
-              title={title}
+              title={movie?.title ?? title}
+              poster={movie?.poster ? `/api/poster?src=${encodeURIComponent(movie.poster)}` : undefined}
               view={seat}
               control={control}
               showTicket={false}
