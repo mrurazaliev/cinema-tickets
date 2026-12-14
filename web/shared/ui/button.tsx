@@ -6,9 +6,11 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-[0_0_24px_-6px_var(--primary)] hover:brightness-110",
+        default: "btn-tactile bg-primary text-primary-foreground",
         destructive: "bg-destructive/15 text-destructive hover:bg-destructive/25",
         outline: "border bg-transparent hover:bg-accent",
+        // ghost CTA with a thin light border (landing "Explore Showtimes")
+        glass: "border border-white/12 bg-white/[0.03] backdrop-blur hover:bg-white/[0.07]",
         secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
         ghost: "hover:bg-accent",
         link: "text-primary underline-offset-4 hover:underline",
@@ -18,6 +20,8 @@ export const buttonVariants = cva(
         sm: "h-8 rounded-md px-3 text-xs",
         lg: "h-12 rounded-lg px-6 text-base",
         icon: "size-9",
+        // 44px tap target on phones
+        touch: "h-11 px-4",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -34,7 +34,7 @@ export async function payAndBook(_prev: PayState, form: FormData): Promise<PaySt
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : "Error" };
   }
-  revalidatePath(`/sessions/${sessionId}`);
-  revalidatePath("/my-tickets");
-  redirect(reserve ? "/my-tickets?reserved=1" : "/my-tickets?booked=1");
+  revalidatePath(`/booking/${sessionId}`);
+  revalidatePath("/tickets");
+  redirect(reserve ? "/tickets?reserved=1" : "/tickets?booked=1");
 }

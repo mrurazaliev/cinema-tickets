@@ -19,11 +19,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
 
   // paying a reservation from My tickets (?booking=id), or new seats from the seat map (?session=&seats=)
   const reservation = params.booking ? (await api<Booking[]>("/bookings/my")).find((b) => b.id === Number(params.booking)) : undefined;
-  if (params.booking && (!reservation || reservation.payment || reservation.status !== "active")) redirect("/my-tickets");
-  const session = reservation ? reservation.session : await apiOrNull<Session>(`/sessions/${params.session}`);
+  if (params.booking && (!reservation || reservation.payment || reservation.status !== "active")) redirect("/tickets");
+  const session = reservation ? reservation.session : await apiOrNull<Session>(`/booking/${params.session}`);
   if (!session?.movie || !session.hall) notFound();
   const seats = reservation ? reservation.seats : (params.seats ?? "").split(",").filter((s) => /^\d+-\d+$/.test(s));
-  if (seats.length === 0) redirect(`/sessions/${session.id}`);
+  if (seats.length === 0) redirect(`/booking/${session.id}`);
 
   const { movie, hall } = session;
   const title = movieTitle(movie, lang);
@@ -33,7 +33,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   return (
     <main className="mx-auto grid max-w-5xl gap-6 px-4 py-8 lg:grid-cols-[1fr_360px]">
       <section className="rounded-2xl border bg-card p-6">
-        <Link href={`/sessions/${session.id}`} className="text-sm text-muted-foreground hover:text-foreground">← {t.selectedSeats}</Link>
+        <Link href={`/booking/${session.id}`} className="text-sm text-muted-foreground hover:text-foreground">← {t.selectedSeats}</Link>
         <h1 className="mb-6 mt-2 text-2xl font-bold">{t.payment}</h1>
         <PaymentForm sessionId={session.id} seats={seats} total={reservation?.total ?? total} t={t} bookingId={reservation?.id} contact={{ name: user.name, phone: user.phone ?? "" }} />
       </section>

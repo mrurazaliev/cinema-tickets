@@ -1,35 +1,25 @@
-import { cn } from "@/shared/lib/utils";
-import { SparkIcon, StarIcon, WrenchIcon } from "@/shared/ui/icons";
+import { Badge } from "@/shared/ui/badge";
+import { StarIcon, WrenchIcon } from "@/shared/ui/icons";
 import type { HallStatus } from "@/shared/api/types";
 import type { Dict } from "@/shared/lib/i18n/dict";
 
-const pill = "inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
-
-// status pill(s): "Normal" | "★ Luxury" "+ Price ×1.5" | "WIP" "WIP • Booking closed"
-export function HallBadge({ status, t, full }: { status: HallStatus; t: Dict; full?: boolean }) {
+// hall tier: "Normal" (zinc) | "★ Luxury • Price ×1.5" (gold) | "WIP • Booking closed" (grey).
+// short: just the tier word (small cards)
+export function HallBadge({ status, t, short, prefix }: { status: HallStatus; t: Dict; short?: boolean; full?: boolean; prefix?: string }) {
+  const lead = prefix ? `${prefix} • ` : "";
   if (status === "luxury") {
     return (
-      <span className="flex flex-wrap gap-1.5">
-        <span className={cn(pill, "border-gold/50 bg-gold/10 text-gold")}>
-          <StarIcon className="size-3" /> {t.status_luxury}
-        </span>
-        {full && <span className={cn(pill, "border-gold/50 bg-gold/10 text-gold")}>+ {t.priceX}</span>}
-      </span>
+      <Badge variant="gold">
+        <StarIcon className="size-3" /> {lead}{t.status_luxury}{!short && ` • ${t.priceX}`}
+      </Badge>
     );
   }
   if (status === "wip") {
     return (
-      <span className="flex flex-wrap gap-1.5">
-        <span className={cn(pill, "text-muted-foreground")}>
-          <WrenchIcon className="size-3" /> WIP
-        </span>
-        {full && <span className={cn(pill, "text-muted-foreground")}>WIP • {t.bookingClosed}</span>}
-      </span>
+      <Badge variant="muted" className="text-zinc-500">
+        <WrenchIcon className="size-3" /> {lead}WIP{!short && ` • ${t.bookingClosed}`}
+      </Badge>
     );
   }
-  return (
-    <span className={cn(pill, "bg-accent text-muted-foreground")}>
-      <SparkIcon className="hidden size-3" /> {t.status_normal}
-    </span>
-  );
+  return <Badge variant="muted" className="text-zinc-300">{lead}{t.status_normal}</Badge>;
 }

@@ -16,7 +16,7 @@ export function Logo({ className, tagline }: { className?: string; tagline?: boo
     <Link href="/" className={cn("flex items-center gap-2", className)}>
       <TicketMark />
       <span className="leading-none">
-        <span className="block text-xl font-extrabold tracking-tight">KINO</span>
+        <span className="block text-xl font-extrabold tracking-tight">KINO<span className="text-primary">.</span></span>
         {tagline && <span className="mt-1 block text-[10px] tracking-[0.15em] text-muted-foreground">CINEMA TICKETS</span>}
       </span>
     </Link>

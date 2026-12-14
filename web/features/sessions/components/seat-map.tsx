@@ -183,7 +183,7 @@ export function SeatMap({ initial, t, title, when, loggedIn }: Props) {
             {pending ? t.booking : t.continueToPayment} <ArrowRight className="size-4" />
           </Button>
         ) : (
-          <Link href={`/login?next=/sessions/${session.id}`} className={buttonVariants({ size: "lg", className: "w-full" })}>
+          <Link href={`/login?next=/booking/${session.id}`} className={buttonVariants({ size: "lg", className: "w-full" })}>
             {t.loginToBook}
           </Link>
         )}

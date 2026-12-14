@@ -10,7 +10,7 @@ const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 // Done here, before the page starts streaming, so there's no flash of the landing page.
 function landingRedirect(request: NextRequest) {
   if (request.nextUrl.pathname !== "/" || request.method !== "GET") return null;
-  return NextResponse.redirect(new URL("/showtimes", request.url));
+  return NextResponse.redirect(new URL("/movies", request.url));
 }
 
 export async function proxy(request: NextRequest) {

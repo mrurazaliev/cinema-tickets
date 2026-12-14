@@ -177,7 +177,7 @@ export default async function HallPage({ params, searchParams }: Props) {
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {items.map((s) => (
-                    <Link key={s.id} href={`/sessions/${s.id}`} className="rounded-md border px-2.5 py-1 text-xs hover:border-primary">
+                    <Link key={s.id} href={`/booking/${s.id}`} className="rounded-md border px-2.5 py-1 text-xs hover:border-primary">
                       {formatTime(s.startsAt)}
                     </Link>
                   ))}
@@ -186,7 +186,7 @@ export default async function HallPage({ params, searchParams }: Props) {
               <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
                 <span className="font-bold">{items[0].finalPrice} TJS</span>
                 {items[0].bookable && !isAdmin && (
-                  <Link href={`/sessions/${items[0].id}`} className={buttonVariants({ size: "sm" })}>{t.buyTickets}</Link>
+                  <Link href={`/booking/${items[0].id}`} className={buttonVariants({ size: "sm" })}>{t.buyTickets}</Link>
                 )}
               </div>
             </div>

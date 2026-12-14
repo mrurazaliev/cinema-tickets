@@ -14,7 +14,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const lang = await getLang();
   const t = dict[lang];
 
-  const session = await apiOrNull<Session>(`/sessions/${id}`);
+  const session = await apiOrNull<Session>(`/booking/${id}`);
   if (!session || !session.movie || !session.hall) notFound();
   const user = await getUser();
   const { movie, hall } = session;
@@ -26,7 +26,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       {/* breadcrumb bar */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b pb-4 text-sm">
         <nav className="flex flex-wrap items-center gap-2 text-muted-foreground">
-          <Link href="/showtimes" className="hover:text-foreground">{t.movies}</Link>
+          <Link href="/movies" className="hover:text-foreground">{t.movies}</Link>
           <span>/</span>
           <Link href={`/movies/${movie.id}`} className="hover:text-foreground">{title}</Link>
           <span>/</span>
